@@ -39,6 +39,7 @@ function toggleCartDrawer(open) {
     if (!drawer || !backdrop) return;
 
     if (open) {
+        dismissToast();
         drawer.classList.add('open');
         backdrop.classList.add('open');
         document.body.style.overflow = 'hidden';
@@ -101,7 +102,7 @@ async function syncCartDrawer() {
 
 let toastTimeout = null;
 
-// Modern floating toast message when pickle is added to bag (no auto drawer popup)
+// Compact top pill notification (keeps bottom Checkout, Cart & WhatsApp bars 100% clear)
 function showToast(message, isError = false) {
     let existing = document.getElementById('toastNotification');
     if (existing) {
@@ -109,58 +110,86 @@ function showToast(message, isError = false) {
         if (toastTimeout) clearTimeout(toastTimeout);
     }
 
+    const drawer = document.getElementById('cartDrawer');
+    if (!isError && drawer && drawer.classList.contains('open')) {
+        return;
+    }
+
+    const path = window.location.pathname || '';
+    const hideCheckoutCta = isError || path.includes('/cart/') || path.includes('/checkout/');
+
     const toast = document.createElement('div');
     toast.id = 'toastNotification';
-    toast.className = 'fixed bottom-20 sm:bottom-6 left-4 sm:left-6 z-50 flex items-center gap-3 bg-slate-950/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-2xl border transition-all duration-300 transform translate-y-3 opacity-0 max-w-[92vw] sm:max-w-md pointer-events-auto ' + (isError ? 'border-rose-500/80 text-rose-100' : 'border-emerald-500/80');
+    toast.setAttribute('role', isError ? 'alert' : 'status');
+    if (isError) {
+        toast.classList.add('is-error');
+    }
 
-    const iconHtml = isError 
-        ? '<div class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0 text-sm"><i class="fa-solid fa-circle-exclamation"></i></div>'
-        : '<div class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 text-sm"><i class="fa-solid fa-circle-check"></i></div>';
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'pkp-toast-icon';
+    iconWrap.innerHTML = isError
+        ? '<i class="fa-solid fa-circle-exclamation"></i>'
+        : '<i class="fa-solid fa-check"></i>';
+    toast.appendChild(iconWrap);
 
-    const cartBtnHtml = isError ? '' : `
-        <div class="flex items-center gap-1.5 shrink-0 ml-1">
-            <button type="button" onclick="toggleCartDrawer(true)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold text-[11px] px-2.5 py-1.5 rounded-lg transition-all cursor-pointer border border-slate-700">Bag</button>
-            <a href="/checkout/" class="bg-[#15803d] hover:bg-[#166534] active:scale-95 text-white font-black text-[11px] px-3 py-1.5 rounded-lg transition-all shadow-xs cursor-pointer inline-flex items-center gap-1">
-                <span>Order Now</span>
-                <i class="fa-solid fa-arrow-right text-[9px]"></i>
-            </a>
-        </div>
-    `;
+    const msgSpan = document.createElement('span');
+    msgSpan.className = 'pkp-toast-msg';
+    msgSpan.textContent = String(message || '').trim();
+    toast.appendChild(msgSpan);
 
-    toast.innerHTML = `
-        ${iconHtml}
-        <div class="flex-1 min-w-0 pr-1">
-            <p class="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2">
-                ${message}
-            </p>
-        </div>
-        ${cartBtnHtml}
-        <button type="button" onclick="dismissToast()" class="text-slate-400 hover:text-white p-1 text-xs shrink-0 cursor-pointer" aria-label="Close">
-            <i class="fa-solid fa-xmark"></i>
-        </button>
-    `;
+    if (!hideCheckoutCta) {
+        const ctaLink = document.createElement('a');
+        ctaLink.href = '/checkout/';
+        ctaLink.className = 'pkp-toast-cta';
+        ctaLink.innerHTML = '<span>Checkout</span><i class="fa-solid fa-arrow-right" style="font-size:9px;"></i>';
+        toast.appendChild(ctaLink);
+    }
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'pkp-toast-close';
+    closeBtn.setAttribute('aria-label', 'Close notification');
+    closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    closeBtn.addEventListener('click', dismissToast);
+    toast.appendChild(closeBtn);
+
+    // Allow quick upward swipe on mobile to dismiss immediately
+    let touchStartY = 0;
+    toast.addEventListener('touchstart', (e) => {
+        if (e.changedTouches && e.changedTouches[0]) {
+            touchStartY = e.changedTouches[0].clientY;
+        }
+    }, { passive: true });
+    toast.addEventListener('touchend', (e) => {
+        if (e.changedTouches && e.changedTouches[0]) {
+            if (e.changedTouches[0].clientY - touchStartY < -12) {
+                dismissToast();
+            }
+        }
+    }, { passive: true });
 
     document.body.appendChild(toast);
 
-    // Trigger smooth fade-in from bottom
     requestAnimationFrame(() => {
-        toast.classList.remove('translate-y-3', 'opacity-0');
-        toast.classList.add('translate-y-0', 'opacity-100');
+        toast.classList.add('show');
     });
 
     toastTimeout = setTimeout(() => {
         dismissToast();
-    }, 5500);
+    }, isError ? 3600 : 2500);
 }
 
 function dismissToast() {
+    if (toastTimeout) {
+        clearTimeout(toastTimeout);
+        toastTimeout = null;
+    }
     const existing = document.getElementById('toastNotification');
     if (existing) {
-        existing.classList.remove('translate-y-0', 'opacity-100');
-        existing.classList.add('translate-y-3', 'opacity-0');
+        existing.classList.remove('show');
         setTimeout(() => {
             if (existing && existing.parentNode) existing.remove();
-        }, 300);
+        }, 230);
     }
 }
 
@@ -643,9 +672,9 @@ async function ajaxAddToCart(productId, quantity = 1, btnEl = null, variant = ''
                 renderCartDrawer(data.items, data.cart_subtotal, data.cart_discount, data);
             }
 
-            // Display toast confirmation instead of auto-popping the cart drawer
-            const addedName = (data.added_product && data.added_product.name) ? data.added_product.name : 'Pickle';
-            showToast(`🥒 "${addedName}" added to your bag!`);
+            // Display compact top toast confirmation instead of auto-popping the cart drawer
+            const addedName = (data.added_product && data.added_product.name) ? data.added_product.name : 'Jar';
+            showToast(`${addedName} added!`);
             
             if (btnEl) {
                 btnEl.innerHTML = '<i class="fa-solid fa-check text-xs"></i> <span>Added!</span>';
@@ -655,7 +684,7 @@ async function ajaxAddToCart(productId, quantity = 1, btnEl = null, variant = ''
                 }, 1400);
             }
         } else {
-            showToast(data.error || 'Failed to add item to bag');
+            showToast(data.error || 'Failed to add item to bag', true);
             if (btnEl) {
                 btnEl.innerHTML = originalBtnHTML;
                 btnEl.disabled = false;

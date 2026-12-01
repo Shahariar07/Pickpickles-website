@@ -215,7 +215,7 @@
 </head>
 
 <body
-    class="bg-gray-50 text-slate-900 font-sans antialiased pb-20 md:pb-0 flex flex-col min-h-screen overflow-x-clip" style="overflow-x: clip;">
+    class="bg-gray-50 text-slate-900 font-sans antialiased {% if request.resolver_match.url_name != 'checkout' %}pb-20 md:pb-0{% endif %} flex flex-col min-h-screen overflow-x-clip" style="overflow-x: clip;">
     <div style="display:none;" id="globalCsrfContainer">{% csrf_token %}</div>
 
     <!-- ========================================================== -->
@@ -329,9 +329,21 @@
                     </a>
                 </nav>
 
-                <!-- Action Controls: Cart & Dashboard link -->
+                <!-- Action Controls: Cart & Back Navigation -->
                 <div class="flex items-center gap-2 sm:gap-4 md:justify-self-end">
-                    {% if request.resolver_match.url_name != 'cart_view' and request.resolver_match.url_name != 'checkout' %}
+                    {% if request.resolver_match.url_name == 'checkout' %}
+                    <a href="{% url 'store:cart_view' %}"
+                        class="flex items-center gap-1.5 bg-white hover:bg-slate-100 active:scale-95 text-slate-700 hover:text-emerald-800 border border-slate-200 px-3 sm:px-4 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-2xs transition-all">
+                        <i class="fa-solid fa-arrow-left text-xs text-emerald-700"></i>
+                        <span>Back to Cart</span>
+                    </a>
+                    {% elif request.resolver_match.url_name == 'cart_view' %}
+                    <a href="{% url 'store:index' %}#pickle-menu"
+                        class="flex items-center gap-1.5 bg-white hover:bg-slate-100 active:scale-95 text-slate-700 hover:text-emerald-800 border border-slate-200 px-3 sm:px-4 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-2xs transition-all">
+                        <i class="fa-solid fa-arrow-left text-xs text-emerald-700"></i>
+                        <span>Shop More</span>
+                    </a>
+                    {% else %}
                     <!-- Cart Trigger Button -->
                     <button id="cartDrawerBtn" onclick="toggleCartDrawer(true)"
                         class="relative flex items-center gap-2 bg-brand-600 hover:bg-brand-700 active:scale-95 text-white px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-sm shadow-md shadow-brand-600/20 transition-all">
@@ -818,7 +830,7 @@
     </script>
 
     <!-- Main JavaScript with Auto Versioning (Cache Busting) -->
-    <script src="{% static 'js/main.js' %}?v=no_cart_autopop_20261113_{{ STATIC_VERSION }}" defer></script>
+    <script src="{% static 'js/main.js' %}?v=top_toast_20261201_{{ STATIC_VERSION }}" defer></script>
     <script>
         // Ensure drawer footer with Proceed to Checkout is visible when cart has items
         document.addEventListener('DOMContentLoaded', function() {

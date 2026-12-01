@@ -6,8 +6,20 @@
 {% block global_messages %}{% endblock %}
 
 {% block content %}
-<div class="bg-gradient-to-b from-slate-50 via-white to-slate-50 min-h-screen py-3 pb-24 sm:py-10 lg:pb-10">
+<div class="bg-gradient-to-b from-slate-50 via-white to-slate-50 min-h-screen py-5 sm:py-10">
     <div class="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8">
+
+        <!-- Top Back & Add More Jars Navigation -->
+        <div class="mb-3.5 sm:mb-6 flex items-center justify-between gap-2">
+            <a href="{% url 'store:cart_view' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-emerald-800 bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs transition active:scale-95">
+                <i class="fa-solid fa-arrow-left text-[10px] text-emerald-700"></i>
+                <span>Back to Cart</span>
+            </a>
+            <a href="{% url 'store:index' %}#pickle-menu" class="inline-flex items-center gap-1.5 text-xs font-black text-emerald-800 hover:text-emerald-950 bg-emerald-50 border border-emerald-200/90 px-3 py-1.5 rounded-xl transition active:scale-95">
+                <i class="fa-solid fa-plus text-[10px]"></i>
+                <span>Add More Jars</span>
+            </a>
+        </div>
 
         <!-- Clean & Welcoming Checkout Header -->
         <div class="mb-3.5 sm:mb-8 text-center px-2">
@@ -517,23 +529,6 @@
             </div>
         </form>
 
-        <!-- Sticky Mobile Bottom Checkout Bar (Elevated z-50 & Unobstructed 1-Tap Order on Mobile) -->
-        <div class="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3.5 py-2.5 shadow-[0_-6px_20px_rgba(0,0,0,0.12)] flex items-center justify-between gap-3 safe-area-bottom">
-            <div class="min-w-0">
-                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block leading-none">Total Payable</span>
-                <div class="flex items-center gap-2 mt-0.5">
-                    <span class="font-display font-black text-lg text-emerald-800 leading-none">৳<span id="mobileStickyTotal">{{ grand_total }}</span></span>
-                    <button type="button" onclick="document.getElementById('checkoutOrderSummary')?.scrollIntoView({ behavior: 'smooth', block: 'start' });" class="text-[10.5px] font-bold text-emerald-700 underline underline-offset-2 cursor-pointer">
-                        Summary
-                    </button>
-                </div>
-            </div>
-            <button type="button" id="mobileStickySubmitBtn" onclick="document.getElementById('submitOrderBtn')?.click();" class="bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white font-display font-black text-sm px-5 py-3 rounded-xl shadow-md shadow-emerald-800/20 flex items-center gap-1.5 shrink-0 cursor-pointer">
-                <span id="mobileStickySubmitText">Confirm Order</span>
-                <i class="fa-solid fa-arrow-right text-xs" id="mobileStickySubmitIcon"></i>
-            </button>
-        </div>
-
     </div>
 </div>
 
@@ -716,9 +711,6 @@
 
         const mobileTotalEl = document.getElementById('mobileSummaryTotal');
         if (mobileTotalEl) mobileTotalEl.innerText = formattedTotal;
-
-        const mobileStickyEl = document.getElementById('mobileStickyTotal');
-        if (mobileStickyEl) mobileStickyEl.innerText = formattedTotal;
 
         // Refresh button text amount
         if (!skipToggleRefresh) {
@@ -972,13 +964,9 @@
         const submitBtn = document.getElementById('submitOrderBtn');
         const submitText = document.getElementById('submitBtnText');
         const submitIcon = document.getElementById('submitBtnIcon');
-        const mobBtn = document.getElementById('mobileStickySubmitBtn');
-        const mobText = document.getElementById('mobileStickySubmitText');
         if (submitBtn) submitBtn.disabled = true;
         if (submitText) submitText.innerText = 'Confirming Order...';
         if (submitIcon) submitIcon.className = 'fa-solid fa-spinner fa-spin text-sm';
-        if (mobBtn) mobBtn.disabled = true;
-        if (mobText) mobText.innerText = 'Confirming...';
 
         // Save customer profile to localStorage for returning 1-click checkout experience
         saveCheckoutProfile();

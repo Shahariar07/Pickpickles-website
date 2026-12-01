@@ -8,46 +8,35 @@
     <div class="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8">
 
         <!-- Clean & Welcoming Cart Header (Matches Checkout Page) -->
-        <div class="mb-5 sm:mb-8 text-center px-2">
-            <h1 class="font-display font-black text-2xl sm:text-3xl lg:text-4xl text-slate-950 tracking-tight">
+        <div class="mb-4 sm:mb-8 text-center px-2">
+            <h1 class="font-display font-black text-xl sm:text-3xl lg:text-4xl text-slate-950 tracking-tight">
                 Your Pickle Jar Bag
             </h1>
-            <p class="text-xs sm:text-sm text-slate-600 font-medium mt-1.5 max-w-md mx-auto">
-                Review your handcrafted jars before checkout • 7–10 days fresh delivery nationwide
+            <p class="text-xs sm:text-sm text-slate-600 font-medium mt-1 max-w-md mx-auto">
+                Review your selected jars &amp; proceed to checkout
             </p>
         </div>
 
         {% if cart|length > 0 %}
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-8 items-start">
 
-            <!-- Left Column: Cart Items List & Guarantees (7 Cols) -->
-            <div class="lg:col-span-7 space-y-4 sm:space-y-6">
+            <!-- Left Column: Added Cart Items Only (7 Cols) -->
+            <div class="lg:col-span-7">
 
-                <!-- 1. Jars in Cart Card -->
+                <!-- Jars in Cart Card -->
                 <div class="bg-white p-3.5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-                    <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-3 mb-3.5">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center text-xs sm:text-sm font-black shrink-0">
+                    <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5 mb-3">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <div class="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-emerald-700 text-white flex items-center justify-center text-xs sm:text-sm font-black shrink-0">
                                 <i class="fa-solid fa-basket-shopping"></i>
                             </div>
-                            <h2 class="font-display font-black text-base text-slate-950">Cart Items</h2>
+                            <h2 class="font-display font-black text-sm sm:text-base text-slate-950">Selected Jars</h2>
                         </div>
-                        <a href="{% if add_more_products %}#cart-add-more-products{% else %}{% url 'store:index' %}#pickle-menu{% endif %}" class="text-xs font-black text-emerald-800 hover:text-emerald-950 bg-emerald-50 border border-emerald-200/90 px-3 py-1.5 rounded-xl transition inline-flex items-center gap-1.5 shrink-0">
-                            <i class="fa-solid fa-plus text-[10px]"></i>
-                            <span>Add More Jars</span>
+                        <a href="{% url 'store:index' %}#pickle-menu" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-emerald-800 transition shrink-0">
+                            <i class="fa-solid fa-arrow-left text-[10px] text-emerald-700"></i>
+                            <span>Continue Shopping</span>
                         </a>
                     </div>
-
-                    {% if cart|length >= 3 %}
-                    <!-- Scroll Down Prompt for Mobile/Tablet when Cart has many items -->
-                    <a href="#cart-order-summary" onclick="const el = document.getElementById('cart-order-summary'); if (el) { el.scrollIntoView({ behavior: 'smooth' }); return false; }" class="lg:hidden mb-3.5 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50/90 border border-emerald-200 text-emerald-900 text-xs font-bold hover:bg-emerald-100/80 transition">
-                        <span class="flex items-center gap-2 min-w-0">
-                            <i class="fa-solid fa-circle-arrow-down text-emerald-700 animate-bounce shrink-0"></i>
-                            <span class="truncate">Scroll down for Order Summary &amp; Checkout</span>
-                        </span>
-                        <span class="text-[11px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-lg border border-emerald-200 shrink-0">Checkout &darr;</span>
-                    </a>
-                    {% endif %}
 
                     <!-- Items List (Compact Mobile & Desktop Rows) -->
                     <div class="space-y-2 sm:space-y-0 sm:divide-y sm:divide-slate-100">
@@ -104,88 +93,26 @@
                     </div>
                 </div>
 
-                {% if add_more_products %}
-                <!-- Quick Add More Pickles (Horizontal Swipe Carousel) -->
-                <div id="cart-add-more-products" class="bg-white p-3.5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-xs scroll-mt-24">
-                    <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-3 mb-3.5">
-                        <div>
-                            <h3 class="font-display font-black text-sm sm:text-base text-slate-950 flex items-center gap-2">
-                                <span class="w-7 h-7 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-xs shrink-0">🫙</span>
-                                <span>Add More Jars to Your Bag</span>
-                            </h3>
-                            <p class="text-[11px] text-slate-500 font-medium mt-0.5">Swipe to explore &amp; tap to add jars instantly</p>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            {% if add_more_products|length > 2 %}
-                            <div class="flex items-center gap-1">
-                                <button type="button" onclick="scrollCartAddMore(-1)" class="w-7 h-7 rounded-full bg-slate-50 border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 text-slate-600 flex items-center justify-center transition active:scale-90 cursor-pointer" aria-label="Previous pickles">
-                                    <i class="fa-solid fa-chevron-left text-[10px]"></i>
-                                </button>
-                                <button type="button" onclick="scrollCartAddMore(1)" class="w-7 h-7 rounded-full bg-slate-50 border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 text-slate-600 flex items-center justify-center transition active:scale-90 cursor-pointer" aria-label="Next pickles">
-                                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                                </button>
-                            </div>
-                            {% endif %}
-                            <a href="{% url 'store:index' %}#pickle-menu" class="text-[11px] font-bold text-emerald-800 hover:underline shrink-0">View All &rarr;</a>
-                        </div>
-                    </div>
-
-                    <div id="cartAddMoreCarousel" class="flex gap-2 sm:gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 scroll-smooth">
-                        {% for p in add_more_products %}
-                        <div class="cart-add-more-card snap-start shrink-0 w-[124px] sm:w-[144px] bg-slate-50/70 rounded-xl border border-slate-200/80 hover:border-emerald-300 p-2 flex flex-col justify-between gap-1.5 shadow-2xs transition">
-                            <a href="{% url 'store:product_detail' p.slug %}" class="block space-y-1.5 min-w-0">
-                                <div class="h-24 sm:h-28 w-full rounded-lg overflow-hidden bg-white border border-slate-100">
-                                    <img src="{{ p.primary_image_url }}" alt="{{ p.name }}" class="w-full h-full object-cover" loading="lazy" decoding="async">
-                                </div>
-                                <div class="min-w-0">
-                                    <h4 class="font-display font-black text-[11px] sm:text-xs text-slate-950 leading-snug line-clamp-2">{{ p.name }}</h4>
-                                    <p class="text-[10px] text-slate-500 font-semibold mt-0.5">{{ p.jar_weight_grams }}g • <strong class="text-slate-900">৳{{ p.price_bdt|floatformat:0 }}</strong></p>
-                                </div>
-                            </a>
-                            <button type="button" onclick="cartPageQuickAdd({{ p.id }}, this)" class="w-full min-h-[32px] bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white font-black text-[11px] px-2 py-1.5 rounded-lg transition flex items-center justify-center gap-1 cursor-pointer shadow-2xs">
-                                <i class="fa-solid fa-plus text-[9px]"></i>
-                                <span>Add Jar</span>
-                            </button>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-
-                <!-- 2. Nationwide Delivery & Craft Promise -->
-                <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-                    <div class="flex items-center gap-3 text-center sm:text-left">
-                        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-lg shrink-0 border border-emerald-100">
-                            🚚
-                        </div>
-                        <div>
-                            <h4 class="font-display font-black text-sm text-slate-950">Nationwide Courier Delivery</h4>
-                            <p class="text-slate-500 text-[11px] font-medium mt-0.5">Estimated <strong>7–10 days</strong> • Small-batch fresh preparation with airtight safety seal</p>
-                        </div>
-                    </div>
-                    <span class="text-[10px] uppercase font-black tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 shrink-0">100% Fresh Pack</span>
-                </div>
-
             </div>
 
-            <!-- Right Column: Sticky Order Summary (5 Cols) (Matches Checkout 1:1) -->
+            <!-- Right Column: Sticky Order Summary & Direct Checkout (5 Cols — Immediately below Jars on Mobile) -->
             <div id="cart-order-summary" class="lg:col-span-5 space-y-4 sm:space-y-5 lg:sticky lg:top-24 scroll-mt-24">
-                <div class="bg-white p-4 sm:p-7 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-md space-y-4 sm:space-y-5">
+                <div class="bg-white p-4 sm:p-7 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-md space-y-3.5 sm:space-y-5">
                     
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                        <h3 class="font-display font-black text-lg text-slate-950">Order Summary</h3>
+                        <h3 class="font-display font-black text-base sm:text-lg text-slate-950">Order Summary</h3>
                         <span class="text-xs font-black text-emerald-800 bg-emerald-100/80 px-2.5 py-1 rounded-full" id="pageCartItemCountBadge">
                             {{ cart_total_items }} Jar{% if cart_total_items > 1 %}s{% endif %}
                         </span>
                     </div>
 
-                    <!-- Offer Progress Banner (Shows Active Offers Only — No Delivery Fee) -->
-                    <div id="freeDeliveryBanner" class="p-3 rounded-2xl border text-xs font-bold {% if not promo_settings.is_active or not promo_settings.free_delivery_enabled and not promo_settings.bundle_discount_enabled and not promo_settings.advance_payment_discount_enabled %}hidden{% endif %} bg-amber-50/90 border-amber-200 text-amber-950">
+                    <!-- Compact Single Offer Progress Banner -->
+                    <div id="freeDeliveryBanner" class="px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-all {% if not promo_settings.is_active or not promo_settings.free_delivery_enabled and not promo_settings.bundle_discount_enabled and not promo_settings.advance_payment_discount_enabled %}hidden{% endif %} bg-amber-50/90 border-amber-200 text-amber-950">
                         <div class="flex items-start justify-between gap-2">
                             <div class="flex items-start gap-2 min-w-0 flex-1">
-                                <span id="freeDeliveryIcon" class="shrink-0 text-base leading-none mt-0.5">{% if free_delivery_unlocked %}🎉{% elif promo_settings.free_delivery_enabled %}🚚{% elif promo_settings.bundle_discount_enabled %}🎁{% else %}💳{% endif %}</span>
+                                <span id="freeDeliveryIcon" class="shrink-0 text-sm leading-none mt-0.5">{% if free_delivery_unlocked %}🎉{% elif promo_settings.free_delivery_enabled %}🚚{% elif promo_settings.bundle_discount_enabled %}🎁{% else %}💳{% endif %}</span>
                                 <div class="min-w-0 flex-1">
-                                    <div id="freeDeliveryText" class="text-xs font-black leading-snug break-words">
+                                    <div id="freeDeliveryText" class="text-[11px] font-black leading-snug break-words">
                                         {% if promo_settings.free_delivery_enabled %}
                                             {% if free_delivery_unlocked %}<strong>FREE Delivery Unlocked!</strong>{% elif items_needed_for_free_delivery > 0 %}Add <strong>{{ items_needed_for_free_delivery }} more jar{{ items_needed_for_free_delivery|pluralize }}</strong> for <strong>FREE Delivery</strong>!{% else %}<strong>FREE Delivery</strong> on {{ promo_settings.free_delivery_qty_text }}!{% endif %}
                                         {% elif promo_settings.bundle_discount_enabled %}
@@ -194,7 +121,7 @@
                                             <strong>Extra {{ promo_settings.advance_payment_discount_percent|floatformat:0 }}% OFF on bKash!</strong>
                                         {% endif %}
                                     </div>
-                                    <p class="text-[11px] mt-1 opacity-90 leading-normal break-words font-medium" id="freeDeliverySubtext">
+                                    <p class="text-[10.5px] mt-0.5 opacity-90 leading-snug break-words font-medium" id="freeDeliverySubtext">
                                         {% if promo_settings.free_delivery_enabled %}
                                             Order {{ promo_settings.free_delivery_qty_text }} to unlock FREE courier delivery!
                                         {% elif promo_settings.bundle_discount_enabled %}
@@ -205,7 +132,7 @@
                                     </p>
                                 </div>
                             </div>
-                            <span id="freeDeliveryBadge" class="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap mt-0.5 {% if free_delivery_unlocked %}bg-emerald-600 text-white{% else %}bg-amber-400 text-slate-950{% endif %}">
+                            <span id="freeDeliveryBadge" class="text-[9.5px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap {% if free_delivery_unlocked %}bg-emerald-600 text-white{% else %}bg-amber-400 text-slate-950{% endif %}">
                                 {% if promo_settings.free_delivery_enabled %}
                                     {% if free_delivery_unlocked %}FREE{% elif items_needed_for_free_delivery > 0 %}{{ cart_total_items }}/{{ promo_settings.free_delivery_min_jars }} Jars{% else %}{{ promo_settings.free_delivery_short_qty }}{% endif %}
                                 {% elif promo_settings.bundle_discount_enabled %}
@@ -215,91 +142,49 @@
                                 {% endif %}
                             </span>
                         </div>
-                        <div class="w-full bg-black/10 rounded-full h-1.5 mt-2.5 overflow-hidden">
-                            <div id="freeDeliveryProgressBar" class="h-1.5 rounded-full transition-all duration-500 bg-emerald-600" style="width: {% if free_delivery_unlocked %}100%{% elif cart_total_items > 0 %}50%{% else %}0%{% endif %};"></div>
+                        <div class="w-full bg-black/10 rounded-full h-1 mt-2 overflow-hidden">
+                            <div id="freeDeliveryProgressBar" class="h-1 rounded-full transition-all duration-500 bg-emerald-600" style="width: {% if free_delivery_unlocked %}100%{% elif cart_total_items > 0 %}50%{% else %}0%{% endif %};"></div>
                         </div>
                     </div>
-
-                    {% if promo_settings.is_active %}
-                    {% if promo_settings.bundle_discount_enabled or promo_settings.free_delivery_enabled or promo_settings.advance_payment_discount_enabled %}
-                    <!-- Active Dashboard Offers Highlights -->
-                    <div id="pageCartActiveOffers" class="p-3 rounded-2xl bg-amber-50/80 border border-amber-200/90 text-[11px] text-amber-950 space-y-1.5 font-semibold">
-                        <p class="font-black uppercase tracking-wider text-[10px] text-amber-800 flex items-center gap-1.5">
-                            <i class="fa-solid fa-tags text-amber-600"></i>
-                            <span>Active Store Offers ({{ promo_settings.campaign_name|default:"Special Offer" }})</span>
-                        </p>
-                        {% if promo_settings.bundle_discount_enabled and promo_settings.bundle_discount_amount > 0 %}
-                        <p class="flex items-center gap-1.5">
-                            <span class="shrink-0">🎁</span>
-                            <span><strong>{{ promo_settings.get_discount_label }}</strong> — applied automatically on {{ promo_settings.bundle_min_jars }}{% if promo_settings.bundle_apply_mode == 'AT_LEAST' %}+{% endif %} jar{% if promo_settings.bundle_min_jars > 1 %}s{% endif %}!</span>
-                        </p>
-                        {% endif %}
-                        {% if promo_settings.free_delivery_enabled %}
-                        <p class="flex items-center gap-1.5">
-                            <span class="shrink-0">🚚</span>
-                            <span><strong>FREE Delivery</strong> automatically unlocked on {{ promo_settings.free_delivery_qty_text }}!</span>
-                        </p>
-                        {% endif %}
-                        {% if promo_settings.advance_payment_discount_enabled and promo_settings.advance_payment_discount_percent > 0 %}
-                        <p class="flex items-center gap-1.5">
-                            <span class="shrink-0">💳</span>
-                            <span><strong>{{ promo_settings.get_advance_payment_label }}</strong> — extra {{ promo_settings.advance_payment_discount_percent|floatformat:0 }}% OFF when paying via bKash at checkout!</span>
-                        </p>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                    {% endif %}
 
                     <!-- Price Calculations Breakdown -->
-                    <div class="border-t border-slate-200/80 pt-4 space-y-2 text-xs">
+                    <div class="border-t border-slate-100 pt-3.5 space-y-2 text-xs sm:text-sm">
                         <div class="flex justify-between text-slate-600 font-medium">
-                            <span>Pickle Jars Subtotal</span>
-                            <span class="font-black text-slate-900 text-sm">৳<span id="pageCartSubtotal">{{ cart_subtotal }}</span></span>
+                            <span>Subtotal</span>
+                            <span class="font-black text-slate-900">৳<span id="pageCartSubtotal">{{ cart_subtotal }}</span></span>
                         </div>
 
-                        <div id="pageCartDiscountRow" class="{% if not cart_discount or cart_discount <= 0 %}hidden{% endif %} flex justify-between items-center text-emerald-700 font-bold bg-emerald-50/70 px-2.5 py-1.5 rounded-xl border border-emerald-200/80">
+                        <div id="pageCartDiscountRow" class="{% if not cart_discount or cart_discount <= 0 %}hidden{% endif %} flex justify-between items-center text-emerald-700 font-bold bg-emerald-50/70 px-2.5 py-1.5 rounded-xl border border-emerald-200/80 text-xs">
                             <span class="flex items-center gap-1.5">
                                 <span id="pageCartDiscountLabel">🎁 {{ promo_settings.get_discount_label|default:"Special Discount" }}</span>
                             </span>
-                            <span class="font-black text-sm text-emerald-700">-৳<span id="pageCartDiscount">{{ cart_discount|floatformat:2 }}</span></span>
+                            <span class="font-black text-emerald-700">-৳<span id="pageCartDiscount">{{ cart_discount|floatformat:2 }}</span></span>
                         </div>
 
-                        <div id="pageCartFreeDeliveryRow" class="{% if not free_delivery_unlocked %}hidden{% endif %} flex justify-between items-center text-emerald-700 font-bold bg-emerald-50/70 px-2.5 py-1.5 rounded-xl border border-emerald-200/80">
+                        <div id="pageCartFreeDeliveryRow" class="{% if not free_delivery_unlocked %}hidden{% endif %} flex justify-between items-center text-emerald-700 font-bold bg-emerald-50/70 px-2.5 py-1.5 rounded-xl border border-emerald-200/80 text-xs">
                             <span class="flex items-center gap-1.5">🚚 Free Delivery Offer</span>
-                            <span class="font-black text-sm text-emerald-700">FREE</span>
+                            <span class="font-black text-emerald-700">FREE</span>
                         </div>
 
-                        <div class="border-t-2 border-slate-200/80 pt-3 flex justify-between items-baseline text-base">
+                        <div class="border-t border-slate-200 pt-3 flex justify-between items-baseline">
                             <div>
-                                <span class="font-black text-slate-950 block">Cart Total</span>
+                                <span class="font-black text-slate-950 text-sm sm:text-base block">Cart Total</span>
                                 <span id="pageCartShippingHint" class="text-[11px] text-slate-500 font-medium">{% if free_delivery_unlocked %}🎉 Free delivery unlocked!{% else %}Delivery calculated at checkout{% endif %}</span>
                             </div>
-                            <span class="font-display font-black text-2xl sm:text-3xl text-emerald-800">৳<span id="pageCartTotal">{{ cart_net_total|floatformat:2 }}</span></span>
+                            <span class="font-display font-black text-xl sm:text-2xl text-emerald-800">৳<span id="pageCartTotal">{{ cart_net_total|floatformat:2 }}</span></span>
                         </div>
                     </div>
 
                     <!-- Proceed to Checkout Button -->
-                    <a href="{% url 'store:checkout' %}" id="cartProceedCheckoutBtn" class="w-full flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-display font-black text-base py-4 rounded-2xl shadow-xl shadow-emerald-800/25 transition-all text-center cursor-pointer">
+                    <a href="{% url 'store:checkout' %}" id="cartProceedCheckoutBtn" class="w-full flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-display font-black text-base py-3.5 sm:py-4 rounded-xl sm:rounded-2xl shadow-lg shadow-emerald-800/20 transition-all text-center cursor-pointer">
                         <span>Proceed to Checkout</span>
                         <i class="fa-solid fa-arrow-right text-sm"></i>
                     </a>
 
-                    <!-- Customer Assurance & Policy Link (Matches Checkout 1:1) -->
-                    <div class="flex items-center justify-between p-3 rounded-2xl bg-emerald-50/70 border border-emerald-100/90 text-xs text-emerald-950">
-                        <span class="flex items-center gap-2 font-bold">
-                            <i class="fa-solid fa-shield-halved text-emerald-700"></i>
-                            <span>100% Satisfaction Guarantee</span>
-                        </span>
-                        <a href="{% url 'store:policies' %}" target="_blank" class="text-[11px] font-black text-emerald-800 hover:text-emerald-950 underline underline-offset-2 flex items-center gap-1">
-                            <span>View Policy & Support</span>
-                            <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
-                        </a>
-                    </div>
-
-                    <div class="pt-1 text-center text-xs text-slate-400 flex items-center justify-center gap-2 font-medium">
-                        <i class="fa-solid fa-lock text-emerald-700"></i>
-                        <span>Fast & Secure Checkout • Cash on Delivery & bKash</span>
-                    </div>
+                    <p class="text-[11px] text-slate-500 text-center font-medium flex items-center justify-center gap-1.5 flex-wrap">
+                        <i class="fa-solid fa-truck-fast text-emerald-700 text-[10px]"></i>
+                        <span>7–10 days nationwide delivery • Cash on Delivery &amp; bKash</span>
+                    </p>
 
                 </div>
             </div>
@@ -326,30 +211,6 @@
 
 {% block extra_js %}
 <script>
-    function scrollCartAddMore(direction) {
-        const container = document.getElementById('cartAddMoreCarousel');
-        if (!container) return;
-        const card = container.querySelector('.cart-add-more-card');
-        const gap = window.innerWidth >= 640 ? 14 : 10;
-        const step = card ? (card.offsetWidth + gap) * 2 : 320;
-        const maxScroll = container.scrollWidth - container.clientWidth;
-
-        if (direction > 0 && container.scrollLeft >= maxScroll - 8) {
-            container.scrollTo({ left: 0, behavior: 'smooth' });
-        } else if (direction < 0 && container.scrollLeft <= 8) {
-            container.scrollTo({ left: maxScroll, behavior: 'smooth' });
-        } else {
-            container.scrollBy({ left: direction * step, behavior: 'smooth' });
-        }
-    }
-
-    async function cartPageQuickAdd(productId, btnEl) {
-        if (typeof ajaxAddToCart === 'function') {
-            await ajaxAddToCart(productId, 1, btnEl, '');
-            window.location.reload();
-        }
-    }
-
     document.addEventListener('DOMContentLoaded', function() {
         if (typeof updateFreeDeliveryProgress === 'function') {
             updateFreeDeliveryProgress({{ cart_total_items|default:0 }});

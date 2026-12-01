@@ -12,5 +12,20 @@
     "client_user_agent": "",
     "client_ip_address": "127.0.0.1",
     "recorded_at": "2026-11-27 11:40:24 AM"
+  },
+  "PKP-00202": {
+    "fbp": "fb.3.1789207446162.660929324871174666",
+    "fbc": "",
+    "client_user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+    "client_ip_address": "127.0.0.1",
+    "utm_source": "",
+    "utm_medium": "",
+    "utm_campaign": "",
+    "utm_content": "",
+    "ad_id": "",
+    "adset_id": "",
+    "campaign_id": "",
+    "traffic_source": "Direct / Website",
+    "recorded_at": "2026-12-01 02:08:31 PM"
   }
 }
