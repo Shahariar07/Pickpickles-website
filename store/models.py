@@ -1861,6 +1861,8 @@ class Order(models.Model):
         items_text = "\n".join(items_list) if items_list else "🥒 Pickpickles Homemade Jars"
         price_details = self._get_whatsapp_price_details_text()
 
+        eta_days = "7–10 days"
+
         msg = f"""🥒 *Pickpickles — Order Confirmation* 🎉
 
 Dear *{self.customer_name}*,
@@ -1873,7 +1875,7 @@ Thank you! Your order *#{self.order_number}* has been received.
 {price_details}
 
 🚚 *Address:* {self.delivery_address}, {self.delivery_city}
-⏳ *Estimated Delivery:* 7–10 days (fresh small-batch brining).
+⏳ *Estimated Delivery:* {eta_days} (fresh small-batch pack).
 
 ⭐ *Customer Reviews:* https://pickpickles.xyz/reviews/
 

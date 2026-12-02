@@ -430,7 +430,7 @@
                             </div>
 
                             <div class="flex justify-between items-center text-slate-600">
-                                <span><span id="checkoutDeliveryLabel">{% if promo_settings.is_uniform_flat_delivery %}Nationwide Delivery{% elif form.delivery_zone.value == 'OUTSIDE_DHAKA' %}Outside Dhaka Delivery{% else %}Inside Dhaka Delivery{% endif %}</span> <span class="text-[10.5px] sm:text-xs text-slate-400">(7–10 days)</span></span>
+                                <span><span id="checkoutDeliveryLabel">{% if promo_settings.is_uniform_flat_delivery %}Nationwide Delivery{% elif form.delivery_zone.value == 'OUTSIDE_DHAKA' %}Outside Dhaka Delivery{% else %}Inside Dhaka Delivery{% endif %}</span> <span id="checkoutDeliveryDays" class="text-[10.5px] sm:text-xs text-slate-400">(7–10 days)</span></span>
                                 {% if free_delivery_unlocked or delivery_fee == 0 %}
                                 <span class="font-bold text-emerald-700" id="checkoutDeliveryFee">FREE</span>
                                 {% else %}
@@ -615,11 +615,14 @@
         const activeZone = getActiveCheckoutZone();
         const fee = calculateDeliveryFee(window.totalWeightGrams, activeZone);
         const delLabelEl = document.getElementById('checkoutDeliveryLabel');
+        const delDaysEl = document.getElementById('checkoutDeliveryDays');
         if (delLabelEl) {
             if (window.isUniformFlatDelivery) {
                 delLabelEl.innerText = 'Nationwide Delivery';
+                if (delDaysEl) delDaysEl.innerText = '(7–10 days)';
             } else {
                 delLabelEl.innerText = activeZone === 'OUTSIDE_DHAKA' ? 'Outside Dhaka Delivery' : 'Inside Dhaka Delivery';
+                if (delDaysEl) delDaysEl.innerText = '(7–10 days)';
             }
         }
         const bundleDiscount = window.configuredBundleDiscount !== undefined ? window.configuredBundleDiscount : (parseFloat("{{ cart_bundle_discount|default:0 }}") || 0);

@@ -2338,6 +2338,13 @@ def create_manual_order(request):
                 )
 
             total_jars = sum(itm['quantity'] for itm in valid_items)
+            # Send immediate Order Placed SMS to customer mobile
+            try:
+                from dashboard.sms_service import send_order_status_sms
+                send_order_status_sms(order, 'PENDING', old_status=None)
+            except Exception as _sms_err:
+                print(f"Manual order placed SMS failed: {_sms_err}")
+
             messages.success(
                 request,
                 f'Manual Order #{order.order_number} for {customer_name} ({total_jars} jar(s)) created successfully!'
