@@ -1861,7 +1861,7 @@ class Order(models.Model):
         items_text = "\n".join(items_list) if items_list else "🥒 Pickpickles Homemade Jars"
         price_details = self._get_whatsapp_price_details_text()
 
-        eta_days = "7–10 days"
+        eta_days = "2–3 days" if getattr(self, 'delivery_zone', '') == 'INSIDE_DHAKA' else "3–5 days"
 
         msg = f"""🥒 *Pickpickles — Order Confirmation* 🎉
 
