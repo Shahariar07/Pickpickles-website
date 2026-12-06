@@ -125,12 +125,26 @@ class Product(models.Model):
 
         super().save(*args, **kwargs)
 
+        if self.image and self.image.name:
+            try:
+                self._ensure_webp_sibling(self.image.path)
+            except Exception:
+                pass
+
         if self.image and self.image.name and (not self.image_url or self.image_url.endswith('pickle_default.png')):
             clean_name = self.image.name.lstrip('/\\').replace('\\', '/')
             new_url = f"/media/{clean_name}"
             if self.image_url != new_url:
                 Product.objects.filter(pk=self.pk).update(image_url=new_url)
                 self.image_url = new_url
+
+        try:
+            from django.core.cache import cache
+            if self.pk:
+                cache.delete(f"pkp_prod_img_{self.pk}")
+            cache.delete("pkp_home_catalog_v1")
+        except Exception:
+            pass
 
         # Auto-track Price History
         try:
@@ -260,6 +274,8 @@ class Product(models.Model):
 
     @property
     def average_rating(self):
+        if hasattr(self, '_annotated_avg_rating'):
+            return self._annotated_avg_rating
         approved = self.reviews.filter(is_approved=True)
         if approved.exists():
             avg = approved.aggregate(models.Avg('rating'))['rating__avg']
@@ -293,10 +309,45 @@ class Product(models.Model):
 
     @property
     def reviews_count(self):
+        if hasattr(self, '_annotated_reviews_count'):
+            return self._annotated_reviews_count
         return self.reviews.filter(is_approved=True).count()
+
+    @staticmethod
+    def _ensure_webp_sibling(local_path, max_size=640, quality=82):
+        """Auto-generate an optimized WebP sibling for oversized JPEG/PNG product images."""
+        try:
+            root_p, ext_p = os.path.splitext(local_path)
+            if ext_p.lower() not in ('.jpg', '.jpeg', '.png') or not os.path.isfile(local_path):
+                return None
+            webp_path = f"{root_p}.webp"
+            if os.path.exists(webp_path):
+                return webp_path
+            from PIL import Image, ImageOps
+            with Image.open(local_path) as img:
+                img = ImageOps.exif_transpose(img)
+                if img.mode not in ('RGB', 'RGBA'):
+                    img = img.convert('RGBA' if 'A' in img.getbands() else 'RGB')
+                resampling = getattr(getattr(Image, 'Resampling', Image), 'LANCZOS', Image.LANCZOS)
+                if img.width > max_size or img.height > max_size:
+                    img.thumbnail((max_size, max_size), resampling)
+                img.save(webp_path, 'WEBP', quality=quality, method=4)
+            return webp_path if os.path.exists(webp_path) else None
+        except Exception:
+            return None
 
     @property
     def primary_image_url(self):
+        cache_key = f"pkp_prod_img_{self.pk}" if self.pk else None
+        if cache_key:
+            try:
+                from django.core.cache import cache
+                cached_url = cache.get(cache_key)
+                if cached_url:
+                    return cached_url
+            except Exception:
+                pass
+
         candidates = []
 
         # 1. Image field candidates (strictly in main products/ folder)
@@ -356,15 +407,34 @@ class Product(models.Model):
             prioritized.append(rel_path)
 
         # Check each candidate on disk in the main products folder
+        resolved_url = None
         for rel_path in prioritized:
             try:
                 local_path = os.path.join(settings.MEDIA_ROOT, rel_path.replace('/', os.sep))
                 if os.path.exists(local_path):
+                    root_p, ext_p = os.path.splitext(rel_path)
+                    if ext_p.lower() in ('.jpg', '.jpeg', '.png'):
+                        webp_disk = self._ensure_webp_sibling(local_path)
+                        if webp_disk and os.path.exists(webp_disk):
+                            ts = int(os.path.getmtime(webp_disk))
+                            clean_rel = f"{root_p}.webp".replace('\\', '/')
+                            resolved_url = f"/media/{clean_rel}?v={ts}"
+                            break
                     ts = int(os.path.getmtime(local_path))
                     clean_rel = rel_path.replace('\\', '/')
-                    return f"/media/{clean_rel}?v={ts}"
+                    resolved_url = f"/media/{clean_rel}?v={ts}"
+                    break
             except Exception:
                 pass
+
+        if resolved_url:
+            if cache_key:
+                try:
+                    from django.core.cache import cache
+                    cache.set(cache_key, resolved_url, 300)
+                except Exception:
+                    pass
+            return resolved_url
 
         # Fallbacks if file-on-disk check cannot be completed
         if self.image_url and self.image_url.strip() and not self.image_url.strip().endswith('pickle_default.png'):

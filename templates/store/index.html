@@ -404,7 +404,7 @@
                                 class="w-full h-full block relative z-10 overflow-hidden">
                                 <img src="{{ hero_pickle.primary_image_url }}" alt="{{ hero_pickle.name }}"
                                     class="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                                    loading="eager" fetchpriority="high" decoding="async">
+                                    width="320" height="320" loading="eager" fetchpriority="high" decoding="async">
                             </a>
 
                             {% if forloop.counter == 1 %}
@@ -534,7 +534,7 @@
 </section>
 
 <!-- Main Product Flavor Menu -->
-<section id="pickle-menu" class="py-14 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+<section id="pickle-menu" class="py-14 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto scroll-mt-20">
     <div class="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
         <span
             class="text-xs font-black uppercase tracking-widest text-emerald-800 bg-emerald-100 border border-emerald-300 px-3.5 py-1.5 rounded-full">
@@ -589,7 +589,7 @@
             <div>
                 <!-- Image Box -->
                 <a href="{% url 'store:product_detail' product.slug %}" class="block relative aspect-square rounded-xl overflow-hidden bg-slate-50 mb-2 sm:mb-2.5 border border-slate-100 group-hover:scale-[1.02] transition-transform">
-                    <img src="{{ product.primary_image_url }}" alt="{{ product.name }}" class="w-full h-full object-cover" loading="lazy" decoding="async">
+                    <img src="{{ product.primary_image_url }}" alt="{{ product.name }}" class="w-full h-full object-cover" width="300" height="300" loading="lazy" decoding="async">
                     
                     <!-- Top Left Badges -->
                     <div class="absolute top-1.5 left-1.5 z-10 pointer-events-none flex flex-col gap-1 max-w-[82%]">

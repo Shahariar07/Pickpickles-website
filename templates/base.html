@@ -121,6 +121,8 @@
 
         window.pickpicklesMetaAdvMatch = advancedMatching;
 
+        // Disable Meta automatic DOM scraping (prevents invalid '৳' currency warnings; all events are tracked explicitly + CAPI)
+        fbq('set', 'autoConfig', false, '{{ META_PIXEL_ID }}');
         // Initialize Meta Pixel with Manual Advanced Matching (3rd parameter)
         fbq('init', '{{ META_PIXEL_ID }}', advancedMatching);
         fbq('track', 'PageView');
@@ -198,14 +200,24 @@
     {% endif %}
     <!-- End Meta Pixel Code -->
 
-    <!-- Google Analytics 4 (GA4) -->
+    <!-- Google Analytics 4 (GA4) — Avoid duplicate download when Cloudflare Tag Gateway / GTM is already active -->
     {% if GOOGLE_ANALYTICS_ID %}
-    <script async src="https://www.googletagmanager.com/gtag/js?id={{ GOOGLE_ANALYTICS_ID }}"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', '{{ GOOGLE_ANALYTICS_ID }}');
+      if (typeof window.gtag !== 'function') {
+        window.gtag = function(){ dataLayer.push(arguments); };
+      }
+      window.addEventListener('load', function() {
+        var hasGateway = !!(window.google_tag_manager || document.querySelector('script[src*="/prh5/"], script[src*="googletagmanager.com/gtm.js"]'));
+        if (!hasGateway) {
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtag/js?id={{ GOOGLE_ANALYTICS_ID }}';
+          document.head.appendChild(s);
+          gtag('js', new Date());
+          gtag('config', '{{ GOOGLE_ANALYTICS_ID }}');
+        }
+      });
     </script>
     {% endif %}
     <!-- End Google Analytics -->
@@ -298,7 +310,7 @@
                 <!-- Logo & Brand -->
                 <div class="flex items-center gap-2 sm:gap-3 shrink-0 md:justify-self-start">
                     <a href="{% url 'store:index' %}" class="flex items-center gap-2 sm:gap-3 group shrink-0">
-                        <img src="{% static 'images/logo.png' %}" alt="Pickpickles Logo"
+                        <img src="{% static 'images/logo.webp' %}" alt="Pickpickles Logo"
                             class="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover shadow-sm group-hover:scale-105 transition-transform duration-300 border border-brand-500/20 shrink-0" width="48" height="48" loading="eager" decoding="async">
                         <div class="shrink-0">
                             <span
@@ -422,8 +434,8 @@
                 <!-- Brand Story Col -->
                 <div class="space-y-4">
                     <div class="flex items-center gap-2.5">
-                        <img src="{% static 'images/logo.png' %}" alt="Pickpickles"
-                            class="w-10 h-10 rounded-full object-cover border border-brand-500/40">
+                        <img src="{% static 'images/logo.webp' %}" alt="Pickpickles"
+                            class="w-10 h-10 rounded-full object-cover border border-brand-500/40" width="40" height="40" loading="lazy" decoding="async">
                         <div>
                             <span class="font-display font-black text-2xl tracking-tight text-white leading-none">PICK<span
                                     class="text-brand-accent">PICKLES</span></span>
@@ -623,8 +635,8 @@
         <!-- Drawer Header -->
         <div class="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between bg-brand-50/50">
             <div class="flex items-center gap-2.5">
-                <img src="{% static 'images/logo.png' %}" alt="Pickpickles Logo"
-                    class="w-8 h-8 rounded-full object-cover border border-brand-300">
+                <img src="{% static 'images/logo.webp' %}" alt="Pickpickles Logo"
+                    class="w-8 h-8 rounded-full object-cover border border-brand-300" width="32" height="32" loading="lazy" decoding="async">
                 <div>
                     <h3 class="font-display font-bold text-lg text-brand-900">Your Pickle Jar Bag</h3>
                     <p class="text-xs text-gray-500"><span id="drawerItemCount">{{ cart_total_items }}</span> item(s)

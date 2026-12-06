@@ -51,115 +51,135 @@ def _get_promo_payload():
     }
 
 
-from django.db.models import Count, Q, Sum, Value, IntegerField, Case, When
+from django.db.models import Avg, Count, Q, Sum, Value, IntegerField, Case, When
 from django.db.models.functions import Coalesce
+from django.core.cache import cache
 
 
 def index(request):
-    # Auto-calculate top 3 best seller products based on total delivered/paid sales (matching dashboard ranking)
-    # Only visible products (is_in_stock=True) are displayed on the store homepage
-    best_sellers_qs = Product.objects.filter(is_in_stock=True).annotate(
-        total_sold=Coalesce(
-            Sum('order_items__quantity', filter=Q(order_items__order__is_deleted=False) & (
-                Q(order_items__order__order_status__in=['DELIVERED', 'OUT_FOR_DELIVERY']) |
-                Q(order_items__order__payment_status='PAID')
-            )),
-            Value(0),
+    cached_data = cache.get('pkp_home_catalog_v1')
+    if cached_data is None:
+        # Products with active promotional/featured badges appear first in the catalog grid
+        badge_featured_priority = Case(
+            When(
+                Q(custom_badge__icontains='flash') |
+                Q(custom_badge__icontains='⚡') |
+                Q(custom_badge__icontains='season') |
+                Q(custom_badge__icontains='ended') |
+                Q(custom_badge__icontains='শেষ'),
+                then=Value(3)
+            ),
+            When(
+                Q(custom_badge__icontains='new') |
+                Q(custom_badge__icontains='arrival') |
+                Q(custom_badge__icontains='launch') |
+                Q(custom_badge__icontains='নতুন'),
+                then=Value(2)
+            ),
+            When(Q(custom_badge__isnull=False) & ~Q(custom_badge=''), then=Value(1)),
+            default=Value(0),
             output_field=IntegerField()
         )
-    ).order_by('-total_sold', '-is_featured', 'id')
 
-    top_best_sellers = list(best_sellers_qs[:3])
-    if len(top_best_sellers) < 3:
-        needed = 3 - len(top_best_sellers)
-        existing_ids = [p.id for p in top_best_sellers]
-        fallback_products = list(
-            Product.objects.filter(is_in_stock=True).exclude(id__in=existing_ids)
-            .order_by('-is_featured', 'id')[:needed]
-        )
-        top_best_sellers.extend(fallback_products)
-
-    top_3_ids = []
-    for idx, p in enumerate(top_best_sellers, start=1):
-        p.best_seller_rank = idx
-        top_3_ids.append(p.id)
-
-    best_seller = top_best_sellers[0] if top_best_sellers else None
-
-    # Products with active promotional/featured badges (Flash Sale, New Arrivals, Season Ending Mango, etc.) appear first at beginning
-    badge_featured_priority = Case(
-        When(
-            Q(custom_badge__icontains='flash') |
-            Q(custom_badge__icontains='⚡') |
-            Q(custom_badge__icontains='season') |
-            Q(custom_badge__icontains='ended') |
-            Q(custom_badge__icontains='শেষ'),
-            then=Value(3)
-        ),
-        When(
-            Q(custom_badge__icontains='new') |
-            Q(custom_badge__icontains='arrival') |
-            Q(custom_badge__icontains='launch') |
-            Q(custom_badge__icontains='নতুন'),
-            then=Value(2)
-        ),
-        When(Q(custom_badge__isnull=False) & ~Q(custom_badge=''), then=Value(1)),
-        default=Value(0),
-        output_field=IntegerField()
-    )
-
-    has_sale_badge = Case(
-        When(Q(custom_badge__isnull=False) & ~Q(custom_badge=''), then=Value(1)),
-        default=Value(0),
-        output_field=IntegerField()
-    )
-
-    featured_products = Product.objects.filter(is_featured=True, is_in_stock=True).order_by('id')
-    all_products = Product.objects.filter(is_in_stock=True).annotate(
-        total_sold=Coalesce(
-            Sum('order_items__quantity', filter=Q(order_items__order__is_deleted=False) & (
-                Q(order_items__order__order_status__in=['DELIVERED', 'OUT_FOR_DELIVERY']) |
-                Q(order_items__order__payment_status='PAID')
-            )),
-            Value(0),
+        has_sale_badge = Case(
+            When(Q(custom_badge__isnull=False) & ~Q(custom_badge=''), then=Value(1)),
+            default=Value(0),
             output_field=IntegerField()
-        ),
-        badge_featured_priority=badge_featured_priority,
-        has_sale_badge=has_sale_badge
-    ).order_by('-badge_featured_priority', '-total_sold', '-is_featured', '-id')
-    total_products_count = all_products.count()
-    category_order = Case(
-        When(slug='dill-pickles', then=Value(1)),
-        When(slug='fruit-pickles', then=Value(2)),
-        When(slug='vegetable-pickles', then=Value(3)),
-        When(slug='spicy-garlic-pickles', then=Value(4)),
-        When(slug='pickled-eggs', then=Value(5)),
-        default=Value(99),
-        output_field=IntegerField()
-    )
-    categories = Category.objects.annotate(
-        product_count=Count('products', filter=Q(products__is_in_stock=True)),
-        display_order=category_order
-    ).filter(product_count__gt=0).order_by('display_order', 'id')
-    recent_reviews = Review.objects.filter(is_approved=True).select_related('product').order_by('-created_at')[:6]
-    total_reviews_count = Review.objects.filter(is_approved=True).count()
-    
-    # Filter by category if selected
+        )
+
+        # Single optimized query for all in-stock products (avoids duplicate OrderItem JOIN+SUM scans)
+        all_products_list = list(
+            Product.objects.filter(is_in_stock=True).select_related('category').annotate(
+                total_sold=Coalesce(
+                    Sum('order_items__quantity', filter=Q(order_items__order__is_deleted=False) & (
+                        Q(order_items__order__order_status__in=['DELIVERED', 'OUT_FOR_DELIVERY']) |
+                        Q(order_items__order__payment_status='PAID')
+                    )),
+                    Value(0),
+                    output_field=IntegerField()
+                ),
+                badge_featured_priority=badge_featured_priority,
+                has_sale_badge=has_sale_badge
+            ).order_by('-badge_featured_priority', '-total_sold', '-is_featured', '-id')
+        )
+
+        # Derive top 3 best sellers from the same evaluated product list (zero extra JOIN queries)
+        top_best_sellers = sorted(
+            all_products_list,
+            key=lambda p: (-(getattr(p, 'total_sold', 0) or 0), -int(bool(p.is_featured)), p.id)
+        )[:3]
+
+        top_3_ids = []
+        for idx, p in enumerate(top_best_sellers, start=1):
+            p.best_seller_rank = idx
+            top_3_ids.append(p.id)
+
+        # Preload review stats for top 3 hero pickles in a single tiny aggregate query
+        if top_3_ids:
+            review_stats = {
+                row['product_id']: row
+                for row in Review.objects.filter(
+                    is_approved=True, product_id__in=top_3_ids
+                ).values('product_id').annotate(
+                    cnt=Count('id'),
+                    avg=Avg('rating')
+                )
+            }
+            for p in top_best_sellers:
+                st = review_stats.get(p.id)
+                p._annotated_reviews_count = st['cnt'] if st else 0
+                p._annotated_avg_rating = round(st['avg'], 1) if (st and st['avg']) else p.crunch_rating
+
+        best_seller = top_best_sellers[0] if top_best_sellers else None
+        total_products_count = len(all_products_list)
+
+        category_order = Case(
+            When(slug='dill-pickles', then=Value(1)),
+            When(slug='fruit-pickles', then=Value(2)),
+            When(slug='vegetable-pickles', then=Value(3)),
+            When(slug='spicy-garlic-pickles', then=Value(4)),
+            When(slug='pickled-eggs', then=Value(5)),
+            default=Value(99),
+            output_field=IntegerField()
+        )
+        categories = list(
+            Category.objects.annotate(
+                product_count=Count('products', filter=Q(products__is_in_stock=True)),
+                display_order=category_order
+            ).filter(product_count__gt=0).order_by('display_order', 'id')
+        )
+        recent_reviews = list(
+            Review.objects.filter(is_approved=True).select_related('product').order_by('-created_at')[:6]
+        )
+        total_reviews_count = Review.objects.filter(is_approved=True).count()
+
+        cached_data = {
+            'best_seller': best_seller,
+            'top_best_sellers': top_best_sellers,
+            'top_3_ids': top_3_ids,
+            'all_products_list': all_products_list,
+            'total_products_count': total_products_count,
+            'categories': categories,
+            'recent_reviews': recent_reviews,
+            'total_reviews_count': total_reviews_count,
+        }
+        cache.set('pkp_home_catalog_v1', cached_data, 60)
+
     selected_cat = request.GET.get('category')
+    all_products = cached_data['all_products_list']
     if selected_cat:
-        all_products = all_products.filter(category__slug=selected_cat)
+        all_products = [p for p in all_products if p.category and p.category.slug == selected_cat]
 
     context = {
-        'best_seller': best_seller,
-        'top_best_sellers': top_best_sellers,
-        'top_3_ids': top_3_ids,
-        'featured_products': featured_products,
+        'best_seller': cached_data['best_seller'],
+        'top_best_sellers': cached_data['top_best_sellers'],
+        'top_3_ids': cached_data['top_3_ids'],
         'all_products': all_products,
-        'total_products_count': total_products_count,
-        'categories': categories,
+        'total_products_count': cached_data['total_products_count'],
+        'categories': cached_data['categories'],
         'selected_cat': selected_cat,
-        'recent_reviews': recent_reviews,
-        'total_reviews_count': total_reviews_count,
+        'recent_reviews': cached_data['recent_reviews'],
+        'total_reviews_count': cached_data['total_reviews_count'],
     }
     return render(request, 'store/index.html', context)
 

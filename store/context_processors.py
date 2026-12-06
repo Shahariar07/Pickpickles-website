@@ -3,16 +3,19 @@ import time
 import hashlib
 import json
 from django.conf import settings
+from django.core.cache import cache
 from .cart import Cart
 from .models import Category, PromotionSetting
 
 
 def _get_dynamic_static_version():
     """
-    Returns a content hash (MD5) of core static files (CSS & JS) so browsers
-    instantly and reliably fetch updated versions whenever code is changed,
-    completely immune to filesystem mtime quirks or Cloudflare cache.
+    Returns a cached content hash (MD5) of core static files (CSS & JS) so browsers
+    fetch updated versions whenever code is changed without re-reading disk on every request.
     """
+    cached_ver = cache.get('pkp_static_version')
+    if cached_ver:
+        return cached_ver
     try:
         hasher = hashlib.md5()
         found_any = False
@@ -41,7 +44,9 @@ def _get_dynamic_static_version():
                     found_any = True
                     
         if found_any:
-            return hasher.hexdigest()[:10]
+            ver = hasher.hexdigest()[:10]
+            cache.set('pkp_static_version', ver, 60)
+            return ver
     except Exception:
         pass
     return str(int(time.time()))
@@ -169,13 +174,15 @@ def cart_context(request):
                     ext_id = f"pkp_{uuid.uuid4().hex[:12]}"
                     request.session['meta_external_id'] = ext_id
                 meta_adv['external_id'] = ext_id
-        if not meta_adv['ph']:
+        if not meta_adv['ph'] and not (hasattr(request, 'session') and request.session.get('meta_ip_checked')):
             from .models import Order
             from .security import get_client_ip
             visitor_ip = get_client_ip(request)
             recent_order = Order.objects.filter(ip_address=visitor_ip).order_by('-created_at').first() if visitor_ip and visitor_ip not in ('127.0.0.1', '::1', 'localhost') else None
             if not recent_order:
                 recent_order = Order.objects.order_by('-created_at').first() if getattr(request, 'user', None) and request.user.is_authenticated else None
+            if hasattr(request, 'session'):
+                request.session['meta_ip_checked'] = True
             if recent_order:
                 raw_ph = ''.join(c for c in str(recent_order.customer_phone or '') if c.isdigit())
                 if raw_ph.startswith('01') and len(raw_ph) == 11:
@@ -235,8 +242,13 @@ def cart_context(request):
     except Exception:
         pass
 
+    site_categories = cache.get('pkp_site_categories')
+    if site_categories is None:
+        site_categories = list(Category.objects.all())
+        cache.set('pkp_site_categories', site_categories, 120)
+
     base_context = {
-        'site_categories': Category.objects.all() if 'Category' in locals() or 'Category' in globals() else [],
+        'site_categories': site_categories,
         'STATIC_VERSION': static_version,
         'META_PIXEL_ID': meta_pixel_id,
         'meta_adv': meta_adv,
