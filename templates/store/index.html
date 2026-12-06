@@ -557,6 +557,81 @@
     </div>
 
 
+    <!-- 1-Click Dill Lover's 4-Jar Pack Card (Shown for Dill Pack Ad / ?pack=dill visitors) -->
+    {% if show_dill_pack and dill_pack_products|length == 4 and not selected_cat %}
+    <div class="pkp-dill-pack">
+        <div class="pkp-dill-pack-left">
+            <div class="pkp-dill-pack-jars">
+                {% for dp in dill_pack_products %}
+                <div class="pkp-dill-pack-jar">
+                    <img src="{{ dp.primary_image_url }}" alt="{{ dp.name }}" width="56" height="56" loading="lazy" decoding="async">
+                </div>
+                {% endfor %}
+            </div>
+            <div class="pkp-dill-pack-info">
+                <div class="pkp-dill-pack-badges">
+                    <span class="pkp-dill-badge pkp-dill-badge-green">🥒 4-Jar Combo</span>
+                    <span class="pkp-dill-badge pkp-dill-badge-amber">🚚 FREE Delivery</span>
+                </div>
+                <h3 class="pkp-dill-pack-title font-display">The Dill Lover's 4-Jar Pack</h3>
+                <p class="pkp-dill-pack-sub">Classic Dill • Naga Hot • Dill Chips • Sandwich Cut • Dhaka 2–3 Days</p>
+            </div>
+        </div>
+        <div class="pkp-dill-pack-right">
+            <div class="pkp-dill-pack-price-wrap">
+                <span class="pkp-dill-pack-price-label">4 Jars • COD</span>
+                <div>
+                    <span class="pkp-dill-pack-price font-display">৳{{ dill_pack_total|floatformat:0 }}</span>
+                    <span class="pkp-dill-pack-free">+ ৳0 Delivery</span>
+                </div>
+            </div>
+            <button type="button" id="orderDillPackBtn" onclick="orderDillLoversPack(this)" class="pkp-dill-pack-btn">
+                <span>Order Pack</span>
+                <i class="fa-solid fa-arrow-right"></i>
+            </button>
+        </div>
+    </div>
+    <script>
+        function orderDillLoversPack(btn) {
+            if (!btn || btn.disabled) return;
+            btn.disabled = true;
+            const origHtml = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Adding 4 Jars...</span>';
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+                document.querySelector('#globalCsrfContainer input[name="csrfmiddlewaretoken"]')?.value || '';
+            fetch("{% url 'store:cart_add_dill_pack' %}", {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.success) {
+                    if (typeof fbq === 'function') {
+                        fbq('track', 'AddToCart', {
+                            content_name: "The Dill Lover's 4-Jar Pack",
+                            content_ids: data.content_ids || [],
+                            content_type: 'product',
+                            value: data.value || 1800,
+                            currency: 'BDT'
+                        }, data.meta_event_id ? { eventID: String(data.meta_event_id) } : undefined);
+                    }
+                    window.location.href = data.redirect_url || "{% url 'store:checkout' %}";
+                } else {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            })
+            .catch(function() {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            });
+        }
+    </script>
+    {% endif %}
+
     <!-- Category Filter Tabs: Horizontal swipeable chips on mobile, centered row on desktop -->
     <div class="relative mb-6 sm:mb-8 -mx-3 sm:mx-0">
         <div id="categoryPillsContainer"

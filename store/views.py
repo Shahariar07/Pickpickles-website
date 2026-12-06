@@ -153,6 +153,16 @@ def index(request):
         )
         total_reviews_count = Review.objects.filter(is_approved=True).count()
 
+        dill_slugs = [
+            'classic-dill-pickles',
+            'classic-dill-hot',
+            'classic-dill-chips',
+            'classic-dill-sandwich-cut',
+        ]
+        dill_by_slug = {p.slug: p for p in all_products_list if p.slug in dill_slugs}
+        dill_pack_products = [dill_by_slug[s] for s in dill_slugs if s in dill_by_slug]
+        dill_pack_total = sum(float(p.price_bdt) for p in dill_pack_products) if len(dill_pack_products) == 4 else 0
+
         cached_data = {
             'best_seller': best_seller,
             'top_best_sellers': top_best_sellers,
@@ -162,6 +172,8 @@ def index(request):
             'categories': categories,
             'recent_reviews': recent_reviews,
             'total_reviews_count': total_reviews_count,
+            'dill_pack_products': dill_pack_products,
+            'dill_pack_total': dill_pack_total,
         }
         cache.set('pkp_home_catalog_v1', cached_data, 60)
 
@@ -169,6 +181,21 @@ def index(request):
     all_products = cached_data['all_products_list']
     if selected_cat:
         all_products = [p for p in all_products if p.category and p.category.slug == selected_cat]
+
+    utm_content = (request.GET.get('utm_content') or '').lower()
+    if request.GET.get('pack') in ('0', 'all', 'none'):
+        if hasattr(request, 'session'):
+            request.session.pop('pkp_show_dill_pack', None)
+    elif (
+        request.GET.get('pack') == 'dill'
+        or request.GET.get('ad_id') == '120251066740470467'
+        or '3. images' in utm_content
+        or 'dill' in utm_content
+    ):
+        if hasattr(request, 'session'):
+            request.session['pkp_show_dill_pack'] = True
+
+    show_dill_pack = bool(hasattr(request, 'session') and request.session.get('pkp_show_dill_pack'))
 
     context = {
         'best_seller': cached_data['best_seller'],
@@ -180,6 +207,9 @@ def index(request):
         'selected_cat': selected_cat,
         'recent_reviews': cached_data['recent_reviews'],
         'total_reviews_count': cached_data['total_reviews_count'],
+        'dill_pack_products': cached_data.get('dill_pack_products', []),
+        'dill_pack_total': cached_data.get('dill_pack_total', 0),
+        'show_dill_pack': show_dill_pack,
     }
     return render(request, 'store/index.html', context)
 
@@ -381,6 +411,60 @@ def cart_view(request):
 
 
 @require_POST
+@require_POST
+def cart_add_dill_pack(request):
+    """Add all 4 Dill Lover's Pack jars in one click and proceed straight to checkout."""
+    dill_slugs = [
+        'classic-dill-pickles',
+        'classic-dill-hot',
+        'classic-dill-chips',
+        'classic-dill-sandwich-cut',
+    ]
+    products = list(Product.objects.filter(slug__in=dill_slugs, is_in_stock=True))
+    if not products:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'success': False, 'error': 'Pack currently unavailable.'}, status=400)
+        return redirect('store:index')
+
+    cart = Cart(request)
+    total_val = 0.0
+    content_ids = []
+    for prod in products:
+        cart.add(product=prod, quantity=1, override_quantity=False)
+        total_val += float(prod.price_bdt)
+        content_ids.append(str(prod.catalog_id or f"JAR-{prod.id}"))
+
+    import uuid as _uuid, time as _time
+    meta_atc_event_id = f"atc_dillpack_{int(_time.time())}_{_uuid.uuid4().hex[:8]}"
+    try:
+        from .meta_capi import send_meta_funnel_event_capi
+        send_meta_funnel_event_capi(
+            request,
+            'AddToCart',
+            meta_atc_event_id,
+            {
+                'content_name': "The Dill Lover's 4-Jar Pack",
+                'content_ids': content_ids,
+                'content_type': 'product',
+                'value': round(total_val, 2),
+                'currency': 'BDT',
+            },
+            override_source_url=request.META.get('HTTP_REFERER') or None,
+        )
+    except Exception:
+        pass
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({
+            'success': True,
+            'meta_event_id': meta_atc_event_id,
+            'content_ids': content_ids,
+            'value': round(total_val, 2),
+            'redirect_url': reverse('store:checkout'),
+        })
+    return redirect('store:checkout')
+
+
 def cart_add(request, product_id):
     from django.utils.http import url_has_allowed_host_and_scheme
     cart = Cart(request)

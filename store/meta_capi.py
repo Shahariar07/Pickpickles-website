@@ -329,18 +329,12 @@ def _execute_meta_purchase(order, force=False):
         if fbc_val:
             user_data['fbc'] = str(fbc_val).strip()
 
-        # Match Key: Client User Agent - Unhashed
-        # 95%+ of traffic is mobile Android/iPhone in Bangladesh
-        client_ua = tracking.get('client_user_agent')
-        if client_ua:
-            user_data['client_user_agent'] = str(client_ua).strip()
-        else:
-            user_data['client_user_agent'] = 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
-
-        # Match Key: Real Client IP Address - Unhashed (only send valid public IP)
+        # Match Key: Real Client IP Address + User Agent (Meta requires both together; never send UA without a valid public IP)
         client_ip = tracking.get('client_ip_address') or getattr(order, 'ip_address', None)
+        client_ua = tracking.get('client_user_agent')
         if _is_public_ip(client_ip):
             user_data['client_ip_address'] = str(client_ip).strip()
+            user_data['client_user_agent'] = str(client_ua).strip() if client_ua else 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
 
         # Email
         if order.customer_email:
@@ -583,10 +577,10 @@ def send_meta_funnel_event_capi(request, event_name, event_id, custom_data, over
 
             user_data = {
                 'country': [_sha256('bd')],
-                'client_user_agent': client_ua,
             }
             if _is_public_ip(client_ip):
                 user_data['client_ip_address'] = client_ip
+                user_data['client_user_agent'] = client_ua
             if fbp:
                 user_data['fbp'] = fbp
             if fbc:
