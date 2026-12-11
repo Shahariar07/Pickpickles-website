@@ -2348,6 +2348,13 @@ def create_manual_order(request):
             except Exception as _sms_err:
                 print(f"Manual order placed SMS failed: {_sms_err}")
 
+            # Trigger instant non-blocking DB backup (Server + Google Drive + Email)
+            try:
+                from store.order_backup import trigger_instant_order_backup
+                trigger_instant_order_backup(order)
+            except Exception as _bk_err:
+                print(f"Manual order backup trigger failed: {_bk_err}")
+
             messages.success(
                 request,
                 f'Manual Order #{order.order_number} for {customer_name} ({total_jars} jar(s)) created successfully!'

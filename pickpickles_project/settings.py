@@ -235,7 +235,25 @@ STORAGES = {
     },
 }
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# Email / SMTP Configuration (Auto-switches to SMTP when credentials exist in .env)
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com').strip()
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587') or '587')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').strip().lower() in ('true', '1', 'yes')
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').strip()
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', '').strip() or EMAIL_HOST_USER or 'noreply@pickpickles.xyz'
+
+if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+# Instant Event-Driven Order Backup Settings (Local Compressed + Optional Google Drive + Email)
+ORDER_BACKUP_ENABLED = os.environ.get('ORDER_BACKUP_ENABLED', 'True').strip().lower() in ('true', '1', 'yes')
+ORDER_BACKUP_DIR = os.environ.get('ORDER_BACKUP_DIR', '').strip()
+ORDER_BACKUP_KEEP_COUNT = int(os.environ.get('ORDER_BACKUP_KEEP_COUNT', '25') or '25')
+ORDER_BACKUP_EMAIL_TO = os.environ.get('ORDER_BACKUP_EMAIL_TO', '').strip()
+ORDER_BACKUP_GDRIVE_REMOTE = os.environ.get('ORDER_BACKUP_GDRIVE_REMOTE', '').strip()
 
 
 # ==============================================================================

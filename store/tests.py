@@ -322,6 +322,50 @@ class CartTests(TestCase):
         self.assertEqual(resp_m.context['equipment_expenses_all'], 38000.0)
         self.assertContains(resp_m, 'Calculation Formula')
 
+    def test_instant_order_backup_creates_gzip_rotates_and_emails(self):
+        import tempfile
+        from pathlib import Path
+        from django.core import mail
+        from django.test import override_settings
+        from store.models import Order, OrderItem
+        from store.order_backup import run_order_backup_now
+
+        order = Order.objects.create(
+            customer_name="Backup Test Buyer",
+            customer_phone="01755556666",
+            delivery_address="Uttara Sector 7",
+            delivery_city="Dhaka",
+            delivery_zone="INSIDE_DHAKA",
+            subtotal=900,
+            total_amount=980,
+            order_status='PENDING',
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            unit_price=450,
+            quantity=2,
+            total_price=900,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(
+                ORDER_BACKUP_DIR=tmpdir,
+                ORDER_BACKUP_KEEP_COUNT=2,
+                ORDER_BACKUP_EMAIL_TO='owner@pickpickles.xyz',
+                ORDER_BACKUP_GDRIVE_REMOTE='',
+                EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+            ):
+                res1 = run_order_backup_now(order)
+                self.assertIsNotNone(res1['backup_path'])
+                self.assertTrue(Path(res1['backup_path']).exists())
+                self.assertTrue(res1['email_ok'])
+                self.assertEqual(len(mail.outbox), 1)
+                self.assertIn(order.order_number, mail.outbox[0].subject)
+                self.assertIn('Backup Test Buyer', mail.outbox[0].body)
+                self.assertEqual(len(mail.outbox[0].attachments), 1)
+
     def test_out_of_stock_product_visible_on_homepage(self):
         # Product with 0 stock but is_in_stock=True (Visible) should be on homepage with Pre-Order
         self.product.is_in_stock = True

@@ -958,6 +958,13 @@ def checkout(request):
             except Exception as _sms_err:
                 print(f"Order placed SMS failed: {_sms_err}")
             
+            # Trigger instant non-blocking DB backup (Server + Google Drive + Email)
+            try:
+                from store.order_backup import trigger_instant_order_backup
+                trigger_instant_order_backup(order)
+            except Exception as _bk_err:
+                print(f"Instant order backup trigger failed: {_bk_err}")
+
             messages.success(request, f"Order #{order.order_number} confirmed successfully!")
             return redirect('store:order_success', order_number=order.order_number)
         else:
