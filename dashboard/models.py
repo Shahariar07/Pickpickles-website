@@ -47,6 +47,7 @@ class Expense(models.Model):
         ('LOGISTICS', 'Courier & Rider Delivery Cost 🚚'),
         ('MARKETING', 'Digital Ads & Marketing 📢'),
         ('UTILITIES', 'Gas, Electricity & Kitchen Rent ⚡'),
+        ('EQUIPMENT', 'Equipment & Machinery (Fixed Asset) ⚙️'),
         ('DAMAGE_LOSS', 'Damaged & Broken Products Loss 💥'),
         ('OTHER', 'Operational & Miscellaneous 📋'),
     ]

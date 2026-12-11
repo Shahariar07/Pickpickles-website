@@ -5656,6 +5656,8 @@ def business_profitability(request):
             return 'logistics'
         elif any(k in cat for k in ['MARKETING', 'AD', 'FACEBOOK', 'BOOST', 'PROMOTION']):
             return 'marketing'
+        elif any(k in cat for k in ['EQUIPMENT', 'MACHINERY', 'MACHINE', 'ASSET', 'CAPEX', 'CAPITAL']):
+            return 'equipment'
         elif any(k in cat for k in ['UTILITIES', 'GAS', 'ELECTRICITY', 'RENT']):
             return 'utilities'
         else:
@@ -5670,6 +5672,7 @@ def business_profitability(request):
     logistics_expense = 0.0
     marketing_expense = 0.0
     utilities_rent_expense = 0.0
+    equipment_expense = 0.0
     other_expense = 0.0
 
     head_items_acc = {
@@ -5679,6 +5682,7 @@ def business_profitability(request):
         'logistics': {},
         'marketing': {},
         'utilities_other': {},
+        'equipment': {},
     }
 
     for row in sub_expenses:
@@ -5701,6 +5705,9 @@ def business_profitability(request):
         elif head == 'marketing':
             marketing_expense += amt
             bucket_key = 'marketing'
+        elif head == 'equipment':
+            equipment_expense += amt
+            bucket_key = 'equipment'
         elif head == 'utilities':
             utilities_rent_expense += amt
             bucket_key = 'utilities_other'
@@ -5715,10 +5722,11 @@ def business_profitability(request):
         acc['amount'] += amt
         acc['count'] += cnt
 
-    # Direct Production Cost (COGS) & Detailed Overhead Heads
+    # Direct Production Cost (COGS) & Detailed Overhead Heads (excluding one-time Capital Equipment)
     direct_cogs = packaging_expense + raw_material_expense + spices_brine_expense
     utilities_other_expense = utilities_rent_expense + other_expense
     indirect_overhead = logistics_expense + marketing_expense + utilities_other_expense
+    operating_expenses = round(max(0.0, total_expenses - equipment_expense), 2)
 
     head_totals_map = {
         'packaging': packaging_expense,
@@ -5727,6 +5735,7 @@ def business_profitability(request):
         'logistics': logistics_expense,
         'marketing': marketing_expense,
         'utilities_other': utilities_other_expense,
+        'equipment': equipment_expense,
     }
     cost_head_details = {}
     for bkey, items_dict in head_items_acc.items():
@@ -5759,7 +5768,7 @@ def business_profitability(request):
     utilities_other_per_jar = round(utilities_other_expense / effective_volume, 2)
     overhead_per_jar = round(indirect_overhead / effective_volume, 2)
     
-    total_cost_per_jar = round(total_expenses / effective_volume, 2) if effective_volume > 0 else 0.0
+    total_cost_per_jar = round(operating_expenses / effective_volume, 2) if effective_volume > 0 else 0.0
 
     # Pricing Models based on Unit Cost
     # Formula: Price = Cost / (1 - Margin%)
@@ -5889,6 +5898,7 @@ def business_profitability(request):
     total_stock_profit_potential = round(total_stock_profit_potential, 2)
     total_realized_unit_profit = round(total_realized_unit_profit, 2)
     realized_net_profit = round(realized_revenue - total_expenses, 2)
+    operating_realized_profit = round(realized_revenue - operating_expenses, 2)
     realized_recovery_pct = min(100, round((realized_revenue / total_expenses) * 100, 1)) if total_expenses > 0 else 100
 
     # Potential Batch Revenue & Profit when full batch (realized + stock-deducted active orders + uncommitted physical stock) is sold out:
@@ -5897,6 +5907,7 @@ def business_profitability(request):
     if batch_projected_revenue <= 0:
         batch_projected_revenue = round(effective_volume * avg_store_price, 2)
     batch_projected_profit = round(batch_projected_revenue - total_expenses, 2)
+    operating_projected_profit = round(batch_projected_revenue - operating_expenses, 2)
 
     # Cost percentages
     cost_percentages = {
@@ -6029,6 +6040,10 @@ def business_profitability(request):
         'total_realized_unit_profit': total_realized_unit_profit,
         'batch_volume': batch_volume,
         'total_expenses': total_expenses,
+        'operating_expenses': operating_expenses,
+        'equipment_expense': equipment_expense,
+        'operating_realized_profit': operating_realized_profit,
+        'operating_projected_profit': operating_projected_profit,
         'direct_cogs': direct_cogs,
         'indirect_overhead': indirect_overhead,
         'cogs_per_jar': cogs_per_jar,

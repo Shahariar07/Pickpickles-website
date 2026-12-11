@@ -292,6 +292,29 @@ class CartTests(TestCase):
         self.assertContains(resp, self.product.name)
         self.assertContains(resp, 'Low Stock')
 
+    def test_equipment_expense_excluded_from_operating_cost_per_jar(self):
+        from django.contrib.auth.models import User
+        from dashboard.models import Expense
+        admin_user = User.objects.create_superuser('prof_admin', 'prof@test.com', 'pass123')
+        self.client.force_login(admin_user)
+
+        Product.objects.exclude(id=self.product.id).update(stock_count=0)
+        self.product.stock_count = 10
+        self.product.price_bdt = Decimal('500.00')
+        self.product.save()
+
+        Expense.objects.create(title='Jars', category='PACKAGING', amount=Decimal('1000.00'))
+        Expense.objects.create(title='Sealing Machine', category='EQUIPMENT', amount=Decimal('38000.00'))
+
+        resp = self.client.get(reverse('dashboard:business_profitability'))
+        self.assertEqual(resp.status_code, 200)
+        # Operating expense = 1000 across 10 jars => 100/jar, NOT 3900/jar
+        self.assertEqual(resp.context['operating_expenses'], 1000.0)
+        self.assertEqual(resp.context['equipment_expense'], 38000.0)
+        self.assertEqual(resp.context['total_cost_per_jar'], 100.0)
+        self.assertEqual(resp.context['operating_projected_profit'], 4000.0)
+        self.assertEqual(resp.context['batch_projected_profit'], -34000.0)
+
     def test_out_of_stock_product_visible_on_homepage(self):
         # Product with 0 stock but is_in_stock=True (Visible) should be on homepage with Pre-Order
         self.product.is_in_stock = True

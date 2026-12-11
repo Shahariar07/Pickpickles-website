@@ -662,6 +662,24 @@
                     <span class="text-gray-300">পূর্ণ ব্যাচ প্রত্যাশিত আয় (Revenue):</span>
                     <strong class="font-mono text-base font-black text-emerald-400">৳{{ batch_projected_revenue|floatformat:0 }}</strong>
                 </div>
+                {% if equipment_expense > 0 %}
+                <div class="flex items-center justify-between">
+                    <span class="text-gray-300">অপারেটিং খরচ (Operating Expenses):</span>
+                    <strong class="font-mono text-base font-black text-rose-400">-৳{{ operating_expenses|floatformat:0 }}</strong>
+                </div>
+                <div class="flex items-center justify-between bg-emerald-500/15 px-2.5 py-2 rounded-lg border border-emerald-400/25">
+                    <span class="font-bold text-emerald-300">অপারেটিং প্রজেক্টেড প্রফিট (মেশিনারি বাদে):</span>
+                    <strong class="font-display text-lg font-black text-emerald-300">৳{{ operating_projected_profit|floatformat:0 }}</strong>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-amber-300/90">ইকুইপমেন্ট / মেশিনারি ইনভেস্টমেন্ট (Fixed Asset):</span>
+                    <strong class="font-mono font-bold text-amber-300">-৳{{ equipment_expense|floatformat:0 }}</strong>
+                </div>
+                <div class="pt-2.5 border-t border-white/15 flex items-center justify-between">
+                    <span class="font-black text-brand-accent">মেশিনারি খরচসহ সর্বমোট নিট লাভ:</span>
+                    <strong class="font-display text-xl font-black text-white">৳{{ batch_projected_profit|floatformat:0 }}</strong>
+                </div>
+                {% else %}
                 <div class="flex items-center justify-between">
                     <span class="text-gray-300">মোট এযাবৎ খরচ (Total Expenses):</span>
                     <strong class="font-mono text-base font-black text-rose-400">-৳{{ total_expenses|floatformat:0 }}</strong>
@@ -670,6 +688,7 @@
                     <span class="font-black text-brand-accent">পূর্ণ ব্যাচ বিক্রি শেষে নিট লাভ:</span>
                     <strong class="font-display text-xl font-black text-white">৳{{ batch_projected_profit|floatformat:0 }}</strong>
                 </div>
+                {% endif %}
             </div>
 
             <!-- Break-Even & Expense Recovery Progress Bar -->
