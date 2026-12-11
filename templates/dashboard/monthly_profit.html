@@ -1,0 +1,303 @@
+{% extends 'dashboard/base_dashboard.html' %}
+
+{% block title %}Monthly Profit Report (মাসিক লাভের হিসাব) | Pickpickles Admin{% endblock %}
+
+{% block content %}
+<div class="space-y-6 pb-10">
+
+    <!-- Page Header -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs">
+        <div>
+            <div class="flex items-center gap-2 text-xs font-bold text-gray-500 mb-1.5">
+                <a href="{% url 'dashboard:index' %}" class="hover:text-brand-700 transition flex items-center gap-1">
+                    <i class="fa-solid fa-gauge text-[11px]"></i>
+                    <span>Dashboard</span>
+                </a>
+                <span>/</span>
+                <span class="text-emerald-700 font-extrabold flex items-center gap-1">
+                    <i class="fa-solid fa-calendar-check text-[11px] text-emerald-600"></i>
+                    <span>Monthly Profit Report</span>
+                </span>
+            </div>
+            <h1 class="font-display font-black text-xl sm:text-2xl text-gray-900 tracking-tight flex flex-wrap items-center gap-2.5">
+                <span>প্রতি মাসের বিস্তারিত লাভ-ক্ষতি ও হিসাবের নিয়ম</span>
+                <span class="text-xs px-2.5 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1">
+                    <i class="fa-solid fa-chart-column text-[10px] text-emerald-600"></i>
+                    Monthly Breakdown
+                </span>
+            </h1>
+            <p class="text-xs sm:text-sm text-gray-600 mt-1 max-w-3xl">
+                কোন মাসে কত টাকার বিক্রি হয়েছে, কত অপারেটিং খরচ হয়েছে, কতটুকু মেশিনারি ইনভেস্টমেন্ট এবং প্রকৃত নিট লাভ কত—সবকিছুর স্বচ্ছ হিসাব ও ফর্মুলা এক পেজে।
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <a href="{% url 'dashboard:business_profitability' %}" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 transition flex items-center gap-1.5 shadow-2xs">
+                <i class="fa-solid fa-calculator text-amber-500"></i>
+                <span>Pricing &amp; Profitability</span>
+            </a>
+            <a href="{% url 'dashboard:expenses' %}" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-1.5 shadow-xs">
+                <i class="fa-solid fa-receipt"></i>
+                <span>Expenses ম্যানেজার</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Top Summary KPI Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <!-- Total Revenue -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 shadow-2xs">
+            <div class="flex items-center justify-between text-xs font-bold text-gray-500">
+                <span>মোট ডেলিভার্ড/পেইড আয়</span>
+                <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <i class="fa-solid fa-bangladeshi-taka-sign"></i>
+                </span>
+            </div>
+            <div class="mt-2 text-2xl font-black text-gray-900 font-mono">৳{{ summary.total_revenue|floatformat:0 }}</div>
+            <div class="mt-1 text-[11px] text-gray-500">
+                {{ summary.delivered_orders }}টি অর্ডার • {{ summary.delivered_jars }}টি জার
+            </div>
+        </div>
+
+        <!-- Operating Expenses -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 shadow-2xs">
+            <div class="flex items-center justify-between text-xs font-bold text-gray-500">
+                <span>মোট অপারেটিং খরচ</span>
+                <span class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                    <i class="fa-solid fa-wallet"></i>
+                </span>
+            </div>
+            <div class="mt-2 text-2xl font-black text-rose-600 font-mono">৳{{ summary.operating_exp|floatformat:0 }}</div>
+            <div class="mt-1 text-[11px] text-gray-500">
+                প্রতি জারের গড় খরচ: <strong class="text-gray-800">৳{{ total_cost_per_jar|floatformat:2 }}</strong>
+            </div>
+        </div>
+
+        <!-- True Unit Profit -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-2xs bg-gradient-to-br from-emerald-50/50 to-white">
+            <div class="flex items-center justify-between text-xs font-bold text-emerald-800">
+                <span>মোট আসল ইউনিট নিট লাভ</span>
+                <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-arrow-trend-up"></i>
+                </span>
+            </div>
+            <div class="mt-2 text-2xl font-black {% if summary.true_unit_profit >= 0 %}text-emerald-700{% else %}text-rose-600{% endif %} font-mono">
+                {% if summary.true_unit_profit >= 0 %}+{% endif %}৳{{ summary.true_unit_profit|floatformat:0 }}
+            </div>
+            <div class="mt-1 text-[11px] text-emerald-700 font-semibold">
+                গড় প্রফিট মার্জিন: {{ summary.unit_margin_pct }}%
+            </div>
+        </div>
+
+        <!-- Equipment / Fixed Asset Investment -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200 shadow-2xs bg-gradient-to-br from-amber-50/40 to-white">
+            <div class="flex items-center justify-between text-xs font-bold text-amber-900">
+                <span>মেশিনারি / ইকুইপমেন্ট</span>
+                <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                    <i class="fa-solid fa-gears"></i>
+                </span>
+            </div>
+            <div class="mt-2 text-2xl font-black text-amber-800 font-mono">৳{{ summary.equipment_exp|floatformat:0 }}</div>
+            <div class="mt-1 text-[11px] text-gray-600">
+                অপারেটিং ক্যাশ লাভ: <strong class="{% if summary.operating_cash_profit >= 0 %}text-emerald-700{% else %}text-rose-600{% endif %}">৳{{ summary.operating_cash_profit|floatformat:0 }}</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- Monthly Breakdown Table -->
+    <div class="bg-white rounded-3xl border border-gray-200 shadow-xs overflow-hidden">
+        <div class="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+                <h2 class="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
+                    <i class="fa-solid fa-table-list text-emerald-600"></i>
+                    <span>মাসভিত্তিক বিক্রি, খরচ ও লাভের টেবিল</span>
+                </h2>
+                <p class="text-xs text-gray-500 mt-0.5">
+                    সর্বশেষ মাস উপরে দেখানো হয়েছে। প্রতিটি মাসে <strong>অপারেটিং ক্যাশ লাভ</strong> এবং <strong>আসল ইউনিট নিট লাভ</strong> আলাদাভাবে দেওয়া আছে।
+                </p>
+            </div>
+            <span class="text-[11px] font-bold px-3 py-1 rounded-full bg-gray-100 text-gray-700 self-start sm:self-auto">
+                মোট {{ monthly_rows|length }}টি মাস
+            </span>
+        </div>
+
+        {% if monthly_rows %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-gray-50 text-gray-600 uppercase tracking-wider text-[10px] font-black border-b border-gray-200">
+                        <th class="py-3.5 px-4">মাস (Month)</th>
+                        <th class="py-3.5 px-3 text-center">অর্ডার / জার</th>
+                        <th class="py-3.5 px-3 text-right">মোট আয় (Revenue)</th>
+                        <th class="py-3.5 px-3 text-right">অপারেটিং খরচ</th>
+                        <th class="py-3.5 px-3 text-right">ইকুইপমেন্ট</th>
+                        <th class="py-3.5 px-3 text-right">অপারেটিং ক্যাশ লাভ</th>
+                        <th class="py-3.5 px-4 text-right bg-emerald-50/70 text-emerald-900">আসল ইউনিট নিট লাভ</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    {% for row in monthly_rows %}
+                    <tr class="hover:bg-gray-50/80 transition">
+                        <td class="py-3.5 px-4">
+                            <div class="font-black text-gray-900 text-sm">{{ row.month_label }}</div>
+                            {% if row.pipeline_orders > 0 %}
+                            <div class="text-[10px] text-amber-700 font-semibold mt-0.5">
+                                চলমান/পেন্ডিং: {{ row.pipeline_orders }} অর্ডার (৳{{ row.pipeline_revenue|floatformat:0 }})
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="py-3.5 px-3 text-center">
+                            <div class="font-bold text-gray-900">{{ row.delivered_orders }} অর্ডার</div>
+                            <div class="text-[11px] text-gray-500">{{ row.delivered_jars }} জার</div>
+                        </td>
+                        <td class="py-3.5 px-3 text-right">
+                            <div class="font-mono font-black text-gray-900 text-sm">৳{{ row.total_revenue|floatformat:0 }}</div>
+                            <div class="text-[10px] text-gray-500">
+                                পণ্য ৳{{ row.product_sales|floatformat:0 }} + ডেলিভারি ৳{{ row.delivery_collected|floatformat:0 }}
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-3 text-right">
+                            <div class="font-mono font-bold text-rose-600 text-sm">-৳{{ row.operating_exp|floatformat:0 }}</div>
+                            <div class="text-[10px] text-gray-500 space-x-1">
+                                <span>পণ্য/প্যাক ৳{{ row.prod_pack_exp|floatformat:0 }}</span> •
+                                <span>অ্যাড ৳{{ row.marketing_exp|floatformat:0 }}</span> •
+                                <span>কুরিয়ার ৳{{ row.logistics_exp|floatformat:0 }}</span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-3 text-right">
+                            {% if row.equipment_exp > 0 %}
+                            <span class="inline-block font-mono font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
+                                ৳{{ row.equipment_exp|floatformat:0 }}
+                            </span>
+                            {% else %}
+                            <span class="text-gray-400">৳0</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3.5 px-3 text-right">
+                            <div class="font-mono font-black text-sm {% if row.operating_cash_profit >= 0 %}text-emerald-700{% else %}text-rose-600{% endif %}">
+                                {% if row.operating_cash_profit >= 0 %}+{% endif %}৳{{ row.operating_cash_profit|floatformat:0 }}
+                            </div>
+                            {% if row.equipment_exp > 0 %}
+                            <div class="text-[10px] text-gray-500">
+                                মেশিনসহ: ৳{{ row.net_cash_profit|floatformat:0 }}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="py-3.5 px-4 text-right bg-emerald-50/40">
+                            <div class="font-mono font-black text-sm {% if row.true_unit_profit >= 0 %}text-emerald-800{% else %}text-rose-600{% endif %}">
+                                {% if row.true_unit_profit >= 0 %}+{% endif %}৳{{ row.true_unit_profit|floatformat:0 }}
+                            </div>
+                            <div class="text-[10px] text-gray-600">
+                                বরাদ্দ খরচ ৳{{ row.allocated_cost|floatformat:0 }} • মার্জিন <strong>{{ row.unit_margin_pct }}%</strong>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr class="bg-gray-900 text-white font-black text-xs">
+                        <td class="py-3.5 px-4">সর্বমোট (All Months)</td>
+                        <td class="py-3.5 px-3 text-center">{{ summary.delivered_orders }} অর্ডার / {{ summary.delivered_jars }} জার</td>
+                        <td class="py-3.5 px-3 text-right font-mono">৳{{ summary.total_revenue|floatformat:0 }}</td>
+                        <td class="py-3.5 px-3 text-right font-mono text-rose-300">-৳{{ summary.operating_exp|floatformat:0 }}</td>
+                        <td class="py-3.5 px-3 text-right font-mono text-amber-300">৳{{ summary.equipment_exp|floatformat:0 }}</td>
+                        <td class="py-3.5 px-3 text-right font-mono {% if summary.operating_cash_profit >= 0 %}text-emerald-300{% else %}text-rose-300{% endif %}">
+                            {% if summary.operating_cash_profit >= 0 %}+{% endif %}৳{{ summary.operating_cash_profit|floatformat:0 }}
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-mono text-emerald-300">
+                            {% if summary.true_unit_profit >= 0 %}+{% endif %}৳{{ summary.true_unit_profit|floatformat:0 }} ({{ summary.unit_margin_pct }}%)
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-10 text-center text-gray-500 text-sm">
+            এখনো কোনো মাসিক অর্ডার বা খরচের ডাটা পাওয়া যায়নি।
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Transparent Calculation Guide Section -->
+    <div class="bg-white rounded-3xl border border-gray-200 shadow-xs p-5 sm:p-7 space-y-5">
+        <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+            <span class="w-10 h-10 rounded-2xl bg-brand-900 text-brand-accent flex items-center justify-center text-base shrink-0">
+                <i class="fa-solid fa-book-open"></i>
+            </span>
+            <div>
+                <h2 class="text-base sm:text-lg font-black text-gray-900">
+                    কীভাবে হিসাব করা হয়েছে? (Calculation Formula &amp; Rules)
+                </h2>
+                <p class="text-xs text-gray-500">
+                    প্রতিটি সংখ্যা কোন ফর্মুলায় এবং আপনার বর্তমান ডাটা দিয়ে কীভাবে বের হয়েছে তা নিচে পরিষ্কারভাবে দেওয়া হলো:
+                </p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
+            <!-- Formula 1 -->
+            <div class="p-4 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-1.5">
+                <h3 class="font-black text-gray-900 flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] flex items-center justify-center">১</span>
+                    <span>মোট আয় (Total Revenue)</span>
+                </h3>
+                <p class="text-gray-600">
+                    শুধুমাত্র <strong>DELIVERED</strong> অথবা <strong>PAID</strong> (এবং <code>CANCELLED</code> বা ডিলিট নয়) অর্ডারগুলোর মোট বিল ধরা হয়:
+                </p>
+                <div class="font-mono text-[11px] bg-white px-3 py-2 rounded-xl border border-gray-200 text-gray-800">
+                    মোট আয় = (প্রোডাক্ট বিক্রি - ডিসকাউন্ট) + ডেলিভারি ফি
+                </div>
+                <p class="text-[11px] text-gray-500">
+                    * অর্ডার যে মাসে তৈরি হয়েছে (<code>created_at</code>), সেই মাসের আয়ে যুক্ত হয়।
+                </p>
+            </div>
+
+            <!-- Formula 2 -->
+            <div class="p-4 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-1.5">
+                <h3 class="font-black text-gray-900 flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] flex items-center justify-center">২</span>
+                    <span>প্রতি জারের গড় অপারেটিং খরচ (Per-Jar Cost)</span>
+                </h3>
+                <p class="text-gray-600">
+                    মোট অপারেটিং খরচকে (মেশিনারি/ইকুইপমেন্ট বাদে) মোট উৎপাদিত জারের সংখ্যা দিয়ে ভাগ করা হয়:
+                </p>
+                <div class="font-mono text-[11px] bg-white px-3 py-2 rounded-xl border border-gray-200 text-gray-800">
+                    ৳{{ operating_expenses_all|floatformat:0 }} ÷ {{ batch_volume }} জার = <strong>৳{{ total_cost_per_jar|floatformat:2 }} / জার</strong>
+                </div>
+                <p class="text-[11px] text-gray-500">
+                    * মোট {{ batch_volume }} জার = হাতে স্টক ({{ total_physical_stock }}) + চলমান অর্ডার ({{ packed_in_transit_jars }}) + ডেলিভার্ড ({{ delivered_deducted_jars }})।
+                </p>
+            </div>
+
+            <!-- Formula 3 -->
+            <div class="p-4 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-1.5">
+                <h3 class="font-black text-gray-900 flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] flex items-center justify-center">৩</span>
+                    <span>অপারেটিং ক্যাশ লাভ বনাম আসল ইউনিট নিট লাভ</span>
+                </h3>
+                <div class="font-mono text-[11px] bg-white px-3 py-2 rounded-xl border border-gray-200 text-gray-800 space-y-1">
+                    <div><strong>অপারেটিং ক্যাশ লাভ</strong> = মাসের মোট আয় - মাসের অপারেটিং খরচ</div>
+                    <div><strong>আসল ইউনিট নিট লাভ</strong> = মাসের মোট আয় - (বিক্রিত জার × ৳{{ total_cost_per_jar|floatformat:2 }})</div>
+                </div>
+                <p class="text-[11px] text-gray-600">
+                    কোনো মাসে পরের মাসের জন্য বাল্কে জার বা কাঁচামাল কিনলে <strong>ক্যাশ লাভ</strong> কম/মাইনাস দেখাতে পারে, কিন্তু <strong>আসল ইউনিট নিট লাভ</strong> ঠিকই ওই মাসে বিক্রি হওয়া জারের প্রকৃত লাভ দেখায়।
+                </p>
+            </div>
+
+            <!-- Formula 4 -->
+            <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+                <h3 class="font-black text-amber-950 flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] flex items-center justify-center">৪</span>
+                    <span>ইকুইপমেন্ট / মেশিনারি ও কুরিয়ার নোট</span>
+                </h3>
+                <p class="text-amber-900/90">
+                    <strong>Equipment &amp; Machinery</strong> ক্যাটাগরির খরচ (যেমন সিলিং মেশিন) এককালীন Fixed Asset হিসেবে আলাদা রাখা হয়, তাই এটি প্রতি জারের খরচ বা অপারেটিং লাভ কমিয়ে দেয় না।
+                </p>
+                <p class="text-[11px] text-amber-900/80">
+                    * সঠিক হিসাবের জন্য Pathao/Steadfast-এর কুরিয়ার বিলগুলো নিয়মিত <strong>Expenses (Logistics)</strong>-এ এন্ট্রি করুন।
+                </p>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

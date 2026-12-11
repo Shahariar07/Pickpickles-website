@@ -315,6 +315,13 @@ class CartTests(TestCase):
         self.assertEqual(resp.context['operating_projected_profit'], 4000.0)
         self.assertEqual(resp.context['batch_projected_profit'], -34000.0)
 
+        # Dedicated Monthly Profit Report page
+        resp_m = self.client.get(reverse('dashboard:monthly_profit_report'))
+        self.assertEqual(resp_m.status_code, 200)
+        self.assertEqual(resp_m.context['total_cost_per_jar'], 100.0)
+        self.assertEqual(resp_m.context['equipment_expenses_all'], 38000.0)
+        self.assertContains(resp_m, 'Calculation Formula')
+
     def test_out_of_stock_product_visible_on_homepage(self):
         # Product with 0 stock but is_in_stock=True (Visible) should be on homepage with Pre-Order
         self.product.is_in_stock = True

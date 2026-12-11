@@ -6084,6 +6084,222 @@ def business_profitability(request):
 
 
 @user_passes_test(is_staff_user, login_url='dashboard:login')
+def monthly_profit_report(request):
+    """
+    Dedicated Monthly Profit & Calculation Transparency Report:
+    Shows month-by-month revenue, operating expenses, equipment/fixed-asset investments,
+    cash-flow profit, and true unit net profit along with transparent calculation formulas.
+    """
+    from django.db.models.functions import TruncMonth
+
+    delivered_paid_orders = Order.objects.filter(
+        is_deleted=False
+    ).filter(
+        Q(order_status='DELIVERED') | Q(payment_status='PAID')
+    ).exclude(
+        order_status='CANCELLED'
+    )
+
+    in_progress_deducted_orders = Order.objects.filter(
+        is_deleted=False,
+        order_status__in=['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY']
+    ).exclude(
+        payment_status='PAID'
+    )
+
+    pending_paid_orders = Order.objects.filter(
+        is_deleted=False,
+        order_status='PENDING',
+        payment_status='PAID'
+    )
+
+    jars_delivered = OrderItem.objects.filter(order__in=delivered_paid_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
+    pending_paid_jars = OrderItem.objects.filter(order__in=pending_paid_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
+    delivered_deducted_jars = max(0, jars_delivered - pending_paid_jars)
+    packed_in_transit_jars = OrderItem.objects.filter(order__in=in_progress_deducted_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
+    total_physical_stock = Product.objects.aggregate(s=Sum('stock_count'))['s'] or 0
+
+    batch_volume = total_physical_stock + packed_in_transit_jars + delivered_deducted_jars
+    effective_volume = max(1, batch_volume)
+
+    # Expense category root resolution
+    cat_root_map = {}
+    for ec in ExpenseCategory.objects.select_related('parent').all():
+        root = ec.parent if ec.parent else ec
+        cat_root_map[ec.slug.upper()] = root.slug.upper()
+        cat_root_map[ec.name.upper()] = root.slug.upper()
+
+    def _classify_head(raw_category):
+        raw_cat = (raw_category or '').upper()
+        cat = cat_root_map.get(raw_cat, raw_cat)
+        if any(k in cat for k in ['EQUIPMENT', 'MACHINERY', 'MACHINE', 'ASSET', 'CAPEX', 'CAPITAL']):
+            return 'equipment'
+        elif any(k in cat for k in ['PACKAGING', 'JAR', 'BOTTLE', 'LABEL', 'LID', 'RAW_MATERIAL', 'CUCUMBER', 'VEGGIE', 'FRUIT', 'MANGO', 'EGG', 'BEETROOT', 'CARROT', 'SPICES_BRINE', 'HERB', 'SALT', 'SUGAR', 'WATER', 'VINEGAR', 'SPICE', 'FRESH']):
+            return 'prod_pack'
+        elif any(k in cat for k in ['MARKETING', 'AD', 'FACEBOOK', 'BOOST', 'PROMOTION']):
+            return 'marketing'
+        elif any(k in cat for k in ['LOGISTICS', 'COURIER', 'RIDER', 'DELIVERY']):
+            return 'logistics'
+        return 'other'
+
+    # Global operating vs equipment totals for accurate per-jar operating cost
+    operating_expenses_all = 0.0
+    equipment_expenses_all = 0.0
+    for row in Expense.objects.values('category').annotate(amt=Sum('amount')):
+        amt = float(row['amt'] or 0)
+        if _classify_head(row['category']) == 'equipment':
+            equipment_expenses_all += amt
+        else:
+            operating_expenses_all += amt
+
+    total_expenses_all = round(operating_expenses_all + equipment_expenses_all, 2)
+    operating_expenses_all = round(operating_expenses_all, 2)
+    equipment_expenses_all = round(equipment_expenses_all, 2)
+    total_cost_per_jar = round(operating_expenses_all / effective_volume, 2) if effective_volume > 0 else 0.0
+
+    # Monthly Buckets
+    monthly_map = {}
+
+    def _get_bucket(dt_val):
+        if not dt_val:
+            return None
+        ym = dt_val.strftime('%Y-%m')
+        if ym not in monthly_map:
+            monthly_map[ym] = {
+                'ym': ym,
+                'month_label': dt_val.strftime('%B %Y'),
+                'delivered_orders': 0,
+                'delivered_jars': 0,
+                'product_sales': 0.0,
+                'delivery_collected': 0.0,
+                'total_revenue': 0.0,
+                'pipeline_orders': 0,
+                'pipeline_revenue': 0.0,
+                'prod_pack_exp': 0.0,
+                'marketing_exp': 0.0,
+                'logistics_exp': 0.0,
+                'other_exp': 0.0,
+                'operating_exp': 0.0,
+                'equipment_exp': 0.0,
+                'total_exp': 0.0,
+            }
+        return monthly_map[ym]
+
+    for row in delivered_paid_orders.annotate(m=TruncMonth('created_at')).values('m').annotate(
+        cnt=Count('id'),
+        total=Sum('total_amount'),
+        sub=Sum('subtotal'),
+        disc=Sum('discount_amount'),
+        deliv=Sum('delivery_fee'),
+    ):
+        b = _get_bucket(row['m'])
+        if b:
+            b['delivered_orders'] += row['cnt'] or 0
+            b['total_revenue'] += float(row['total'] or 0)
+            b['delivery_collected'] += float(row['deliv'] or 0)
+            b['product_sales'] += max(0.0, float(row['sub'] or 0) - float(row['disc'] or 0))
+
+    for row in OrderItem.objects.filter(order__in=delivered_paid_orders).annotate(
+        m=TruncMonth('order__created_at')
+    ).values('m').annotate(qty=Sum('quantity')):
+        b = _get_bucket(row['m'])
+        if b:
+            b['delivered_jars'] += row['qty'] or 0
+
+    pipeline_orders_qs = Order.objects.filter(
+        is_deleted=False,
+        order_status__in=['PENDING', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY']
+    ).exclude(payment_status='PAID')
+    for row in pipeline_orders_qs.annotate(m=TruncMonth('created_at')).values('m').annotate(
+        cnt=Count('id'),
+        total=Sum('total_amount'),
+    ):
+        b = _get_bucket(row['m'])
+        if b:
+            b['pipeline_orders'] += row['cnt'] or 0
+            b['pipeline_revenue'] += float(row['total'] or 0)
+
+    for row in Expense.objects.annotate(m=TruncMonth('expense_date')).values('m', 'category').annotate(amt=Sum('amount')):
+        b = _get_bucket(row['m'])
+        if not b:
+            continue
+        amt = float(row['amt'] or 0)
+        head = _classify_head(row['category'])
+        b['total_exp'] += amt
+        if head == 'equipment':
+            b['equipment_exp'] += amt
+        else:
+            b['operating_exp'] += amt
+            if head == 'prod_pack':
+                b['prod_pack_exp'] += amt
+            elif head == 'marketing':
+                b['marketing_exp'] += amt
+            elif head == 'logistics':
+                b['logistics_exp'] += amt
+            else:
+                b['other_exp'] += amt
+
+    monthly_rows = []
+    summary = {
+        'delivered_orders': 0,
+        'delivered_jars': 0,
+        'product_sales': 0.0,
+        'delivery_collected': 0.0,
+        'total_revenue': 0.0,
+        'operating_exp': 0.0,
+        'equipment_exp': 0.0,
+        'total_exp': 0.0,
+        'operating_cash_profit': 0.0,
+        'net_cash_profit': 0.0,
+        'allocated_cost': 0.0,
+        'true_unit_profit': 0.0,
+    }
+
+    for ym in sorted(monthly_map.keys(), reverse=True):
+        b = monthly_map[ym]
+        b['operating_cash_profit'] = round(b['total_revenue'] - b['operating_exp'], 0)
+        b['net_cash_profit'] = round(b['total_revenue'] - b['total_exp'], 0)
+        b['allocated_cost'] = round(b['delivered_jars'] * total_cost_per_jar, 0)
+        b['true_unit_profit'] = round(b['total_revenue'] - b['allocated_cost'], 0)
+        b['unit_margin_pct'] = round((b['true_unit_profit'] / b['total_revenue']) * 100, 1) if b['total_revenue'] > 0 else 0.0
+
+        for k in ['total_revenue', 'product_sales', 'delivery_collected', 'pipeline_revenue',
+                  'prod_pack_exp', 'marketing_exp', 'logistics_exp', 'other_exp',
+                  'operating_exp', 'equipment_exp', 'total_exp']:
+            b[k] = round(b[k], 0)
+
+        summary['delivered_orders'] += b['delivered_orders']
+        summary['delivered_jars'] += b['delivered_jars']
+        summary['product_sales'] += b['product_sales']
+        summary['delivery_collected'] += b['delivery_collected']
+        summary['total_revenue'] += b['total_revenue']
+        summary['operating_exp'] += b['operating_exp']
+        summary['equipment_exp'] += b['equipment_exp']
+        summary['total_exp'] += b['total_exp']
+        summary['allocated_cost'] += b['allocated_cost']
+        monthly_rows.append(b)
+
+    summary['operating_cash_profit'] = round(summary['total_revenue'] - summary['operating_exp'], 0)
+    summary['net_cash_profit'] = round(summary['total_revenue'] - summary['total_exp'], 0)
+    summary['true_unit_profit'] = round(summary['total_revenue'] - summary['allocated_cost'], 0)
+    summary['unit_margin_pct'] = round((summary['true_unit_profit'] / summary['total_revenue']) * 100, 1) if summary['total_revenue'] > 0 else 0.0
+
+    context = {
+        'monthly_rows': monthly_rows,
+        'summary': summary,
+        'batch_volume': batch_volume,
+        'total_physical_stock': total_physical_stock,
+        'packed_in_transit_jars': packed_in_transit_jars,
+        'delivered_deducted_jars': delivered_deducted_jars,
+        'operating_expenses_all': round(operating_expenses_all, 0),
+        'equipment_expenses_all': round(equipment_expenses_all, 0),
+        'total_expenses_all': round(total_expenses_all, 0),
+        'total_cost_per_jar': total_cost_per_jar,
+    }
+    return render(request, 'dashboard/monthly_profit.html', context)
+
+
+@user_passes_test(is_staff_user, login_url='dashboard:login')
 def admin_users_manager(request):
     if not request.user.is_superuser:
         messages.error(request, 'Permission Denied: শুধুমাত্র অ্যাডমিনিস্ট্রেটরদের জন্য আইডি ও সিকিউরিটি ব্যবস্থাপনা উন্মুক্ত। (Administrator privileges required.)')

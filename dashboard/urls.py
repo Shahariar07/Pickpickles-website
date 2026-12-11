@@ -21,6 +21,7 @@ urlpatterns = [
     path('statement/', views.financial_statement, name='statement'),
     path('statement/print/', views.financial_statement_print, name='statement_print'),
     path('profitability/', views.business_profitability, name='business_profitability'),
+    path('monthly-profit/', views.monthly_profit_report, name='monthly_profit_report'),
     path('offers/', views.offer_manager, name='offer_manager'),
     path('sms-campaign/', views.sms_campaign_manager, name='sms_campaign'),
     path('sms-history/', views.sms_history_manager, name='sms_history'),
