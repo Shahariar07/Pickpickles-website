@@ -239,10 +239,11 @@ class Product(models.Model):
 
     @property
     def is_low_stock(self):
-        """True if there is an active order shortage or product is out of stock."""
+        """True if there is an active order shortage, stock is 0, or stock is at/below min_stock_threshold."""
         if hasattr(self, '_computed_is_low'):
             return self._computed_is_low
-        return self.needed_stock > 0 or (self.stock_count == 0 and not self.is_in_stock)
+        threshold = self.min_stock_threshold if self.min_stock_threshold is not None else 15
+        return self.needed_stock > 0 or self.stock_count == 0 or self.stock_count <= threshold
 
     @property
     def is_critical_stock(self):

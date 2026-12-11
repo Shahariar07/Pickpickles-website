@@ -16,9 +16,8 @@ def get_fifo_sales_by_product():
     """
     sales_map = {}
     rows = OrderItem.objects.filter(
-        order__is_deleted=False
-    ).exclude(
-        order__order_status='CANCELLED'
+        order__is_deleted=False,
+        order__order_status__in=['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']
     ).values('product_id').annotate(
         total_qty=Sum('quantity')
     )

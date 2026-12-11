@@ -426,10 +426,10 @@
                 <div class="min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="bg-rose-600 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
-                            স্টক খালি
+                            লো স্টক অ্যালার্ট
                         </span>
                         <h3 class="text-xs sm:text-sm font-black text-rose-950 flex items-center gap-1.5">
-                            {{ low_stock_count }}টি পণ্যের স্টক ০ (Empty)
+                            {{ low_stock_count }}টি পণ্যের স্টক কম বা খালি (Low Stock)
                         </h3>
                         {% if total_needed_jars > 0 %}
                         <span class="text-[11px] font-bold text-rose-800 bg-rose-100/90 px-2.5 py-0.5 rounded-md border border-rose-300/80 flex items-center gap-1">
@@ -461,6 +461,9 @@
                     <div class="flex items-center gap-1.5 flex-wrap text-[10px] mt-1">
                         <span class="font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
                             স্টক: {{ prod.stock_count }}
+                        </span>
+                        <span class="font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200 shrink-0">
+                            লিমিট: {{ prod.min_stock_threshold }}
                         </span>
                         <span class="font-bold px-1.5 py-0.5 rounded {% if prod.ordered_demand_count > 0 %}bg-amber-100 text-amber-900 border border-amber-200{% else %}bg-gray-100 text-gray-600 border border-gray-200{% endif %} shrink-0">
                             অর্ডার আছে: <strong>{{ prod.ordered_demand_count }}টি</strong>

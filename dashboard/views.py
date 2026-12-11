@@ -518,7 +518,8 @@ def dashboard_index(request):
     for p in all_catalog_products:
         demand = active_demands.get(p.id, 0)
         needed = max(0, demand - p.stock_count)
-        is_low = needed > 0 or (p.stock_count == 0 and not p.is_in_stock)
+        threshold = p.min_stock_threshold if p.min_stock_threshold is not None else 15
+        is_low = needed > 0 or p.stock_count == 0 or p.stock_count <= threshold
         is_crit = (p.stock_count == 0 and demand > 0)
         
         p._computed_demand = demand
@@ -2322,7 +2323,7 @@ def create_manual_order(request):
                 applied_coupon.used_count += 1
                 applied_coupon.save(update_fields=['used_count'])
 
-            # Create OrderItems (Stock is deducted upon physical dispatch/delivery)
+            # Create OrderItems and deduct inventory (Confirm-Time Inventory Model)
             for itm in valid_items:
                 prod = itm['product']
                 qty = itm['quantity']
@@ -2336,6 +2337,8 @@ def create_manual_order(request):
                     quantity=qty,
                     total_price=itm['total_price']
                 )
+
+            adjust_inventory_for_order_status_change(order, 'PENDING', order.order_status, user=request.user)
 
             total_jars = sum(itm['quantity'] for itm in valid_items)
             # Send immediate Order Placed SMS to customer mobile
@@ -2365,6 +2368,8 @@ def delete_order(request, order_number):
     if request.method == 'POST':
         order = get_object_or_404(Order, order_number=order_number)
         o_num = order.order_number
+        if order.order_status in PACKED_ORDER_STATUSES:
+            adjust_inventory_for_order_status_change(order, order.order_status, 'CANCELLED', user=request.user)
         order.soft_delete()
         messages.success(request, f'Order #{o_num} moved to Trash. You can restore it anytime from the Trash tab.')
         return redirect('dashboard:orders')
@@ -2425,6 +2430,8 @@ def restore_order(request, order_number):
     if request.method == 'POST':
         order = get_object_or_404(Order.trash_objects, order_number=order_number)
         order.restore()
+        if order.order_status in PACKED_ORDER_STATUSES:
+            adjust_inventory_for_order_status_change(order, 'PENDING', order.order_status, user=request.user)
         messages.success(request, f'Order #{order.order_number} for {order.customer_name} has been successfully restored!')
         return redirect('dashboard:orders_trash')
     return redirect('dashboard:orders_trash')
@@ -2439,12 +2446,6 @@ def permanent_delete_order(request, order_number):
     if request.method == 'POST':
         order = get_object_or_404(Order.trash_objects, order_number=order_number)
         o_num = order.order_number
-        if order.order_status in PACKED_ORDER_STATUSES:
-            for itm in order.items.all():
-                if itm.product:
-                    itm.product.stock_count += itm.quantity
-                    itm.product.is_in_stock = True
-                    itm.product.save()
         order.delete()
         messages.success(request, f'Order #{o_num} has been permanently deleted from the database.')
         return redirect('dashboard:orders_trash')
@@ -2543,9 +2544,13 @@ def stock_manager(request):
                     product._price_change_reason = price_reason
                 product._price_changed_by = request.user if request.user.is_authenticated else None
                 
+                old_stock_val = product.stock_count
                 stock_val = request.POST.get('stock_count')
                 if stock_val is not None and str(stock_val).strip() != '':
-                    product.stock_count = max(0, int(stock_val))
+                    new_stock_val = max(0, int(stock_val))
+                    product.stock_count = new_stock_val
+                else:
+                    new_stock_val = old_stock_val
                     
                 min_stock_val = request.POST.get('min_stock_threshold')
                 product.min_stock_threshold = int(min_stock_val) if min_stock_val and str(min_stock_val).isdigit() else getattr(product, 'min_stock_threshold', 15) or 15
@@ -2583,6 +2588,18 @@ def stock_manager(request):
                     product.shelf_life = shelf_life_val.strip()
 
                 product.save()
+
+                if new_stock_val != old_stock_val:
+                    StockLog.objects.create(
+                        product=product,
+                        log_type='MANUAL_ADJUSTMENT',
+                        quantity_delta=new_stock_val - old_stock_val,
+                        previous_stock=old_stock_val,
+                        resulting_stock=new_stock_val,
+                        reference='Product Edit',
+                        notes=f'Stock updated via Product Edit ({old_stock_val} -> {new_stock_val})',
+                        created_by=request.user if request.user.is_authenticated else None
+                    )
 
                 # Robust audit sync: ensure latest PriceHistory matches current price
                 last_ph = PriceHistory.objects.filter(product=product).order_by('-created_at', '-id').first()
@@ -5514,7 +5531,8 @@ def business_profitability(request):
     break-even volume, and interactive feasibility analysis based on real expenses & production data.
     """
     # 1. Production & Sales Volume
-    # Only strictly DELIVERED or PAID orders count as sold (64 jars)
+    # Stock-deducted statuses match PACKED_ORDER_STATUSES = {'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED'}
+    # Only strictly DELIVERED or PAID orders count as realized/sold
     delivered_paid_orders = Order.objects.filter(
         is_deleted=False
     ).filter(
@@ -5522,15 +5540,39 @@ def business_profitability(request):
     ).exclude(
         order_status='CANCELLED'
     )
-    
-    # Shipping Out (In-Transit) orders (11 jars) - tracked separately
+
+    # Active orders whose jars have ALREADY been deducted from physical stock (CONFIRMED, PACKING, OUT_FOR_DELIVERY)
+    # excluding orders already counted in delivered_paid_orders (payment_status='PAID')
+    in_progress_deducted_orders = Order.objects.filter(
+        is_deleted=False,
+        order_status__in=['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY']
+    ).exclude(
+        payment_status='PAID'
+    )
+
+    # Shipping Out (In-Transit) orders - tracked separately
     shipping_out_orders = Order.objects.filter(
         is_deleted=False,
         order_status='OUT_FOR_DELIVERY'
     ).exclude(
         payment_status='PAID'
     )
-    
+
+    # Pending unpaid orders (stock NOT yet deducted; still inside total_physical_stock)
+    pending_unpaid_orders = Order.objects.filter(
+        is_deleted=False,
+        order_status='PENDING'
+    ).exclude(
+        payment_status='PAID'
+    )
+
+    # Guard for prepaid orders still in PENDING (stock NOT yet deducted from total_physical_stock)
+    pending_paid_orders = Order.objects.filter(
+        is_deleted=False,
+        order_status='PENDING',
+        payment_status='PAID'
+    )
+
     # Unshipped Queue orders (Pending / Confirmed / Packing)
     unshipped_queue_orders = Order.objects.filter(
         is_deleted=False,
@@ -5539,28 +5581,36 @@ def business_profitability(request):
         payment_status='PAID'
     )
 
-    # Shipping Out & Packing orders (already deducted from physical stock)
-    packed_in_transit_orders = Order.objects.filter(
-        is_deleted=False,
-        order_status__in=['PACKING', 'OUT_FOR_DELIVERY']
-    ).exclude(
-        payment_status='PAID'
-    )
+    # All stock-deducted active orders (CONFIRMED + PACKING + OUT_FOR_DELIVERY)
+    packed_in_transit_orders = in_progress_deducted_orders
 
     jars_delivered = OrderItem.objects.filter(order__in=delivered_paid_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
+    pending_paid_jars = OrderItem.objects.filter(order__in=pending_paid_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
+    delivered_deducted_jars = max(0, jars_delivered - pending_paid_jars)
+
     shipping_jars = OrderItem.objects.filter(order__in=shipping_out_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
-    packed_in_transit_jars = OrderItem.objects.filter(order__in=packed_in_transit_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
+    packed_in_transit_jars = OrderItem.objects.filter(order__in=in_progress_deducted_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
+    pending_unpaid_jars = OrderItem.objects.filter(order__in=pending_unpaid_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
     pipeline_jars = OrderItem.objects.filter(order__in=unshipped_queue_orders).aggregate(Sum('quantity'))['quantity__sum'] or 0
 
     # Realized & Pipeline Revenue
     realized_revenue = float(delivered_paid_orders.aggregate(Sum('total_amount'))['total_amount__sum'] or 0)
     realized_product_sales = float(delivered_paid_orders.aggregate(Sum('subtotal'))['subtotal__sum'] or 0)
     realized_delivery_fees = float(delivered_paid_orders.aggregate(Sum('delivery_fee'))['delivery_fee__sum'] or 0)
+    in_progress_deducted_revenue = float(in_progress_deducted_orders.aggregate(Sum('total_amount'))['total_amount__sum'] or 0)
     shipping_revenue = float(shipping_out_orders.aggregate(Sum('total_amount'))['total_amount__sum'] or 0)
+    pending_unpaid_revenue = float(pending_unpaid_orders.aggregate(Sum('total_amount'))['total_amount__sum'] or 0)
     pipeline_revenue = float(unshipped_queue_orders.aggregate(Sum('total_amount'))['total_amount__sum'] or 0)
     delivered_orders_count = delivered_paid_orders.count()
 
-    # Total Sold Jars is strictly Delivered Jars (delivered howar por e dekhao)
+    # Pending-paid stock value (avoid double-counting if a PAID order is still PENDING and hasn't deducted stock yet)
+    pending_paid_stock_value = 0.0
+    if pending_paid_jars > 0:
+        for row in OrderItem.objects.filter(order__in=pending_paid_orders).select_related('product'):
+            if row.product and row.product.price_bdt:
+                pending_paid_stock_value += float(row.product.price_bdt) * (row.quantity or 0)
+
+    # Total Sold Jars is strictly Delivered/Paid Jars
     jars_sold_total = jars_delivered
 
     # Current Catalog & Physical Stock
@@ -5574,24 +5624,46 @@ def business_profitability(request):
     min_store_price = round(min(valid_prices), 0) if valid_prices else 0
     max_store_price = round(max(valid_prices), 0) if valid_prices else 0
 
-    # Total Accounted Production Batch Volume (Physical Stock + Packed/In-Transit + Delivered Jars)
-    batch_volume = total_physical_stock + packed_in_transit_jars + jars_delivered
+    # Total Accounted Production Batch Volume:
+    # Physical Stock + Stock-Deducted Active Orders (CONFIRMED/PACKING/OUT_FOR_DELIVERY) + Stock-Deducted Delivered/Paid Jars
+    batch_volume = total_physical_stock + packed_in_transit_jars + delivered_deducted_jars
     effective_volume = max(1, batch_volume)
 
     # 2. Expenses Breakdown
     ensure_expense_taxonomy_and_allocation_synced()
     total_expenses = float(Expense.objects.aggregate(Sum('amount'))['amount__sum'] or 0)
 
-    # Build parent category resolver map for robust COGS allocation
+    # Build parent category resolver & display name map for robust COGS allocation
     cat_root_map = {}
+    cat_display_map = dict(Expense.CATEGORY_CHOICES)
     for ec in ExpenseCategory.objects.select_related('parent').all():
         root = ec.parent if ec.parent else ec
         cat_root_map[ec.slug.upper()] = root.slug.upper()
         cat_root_map[ec.name.upper()] = root.slug.upper()
+        cat_display_map[ec.slug] = ec.name
+        cat_display_map[ec.name] = ec.name
 
-    # Categorize expenses
-    cat_expenses = Expense.objects.values('category').annotate(total=Sum('amount'), count=Count('id'))
-    
+    def _classify_expense_head(raw_category):
+        raw_cat = (raw_category or '').upper()
+        cat = cat_root_map.get(raw_cat, raw_cat)
+        if any(k in cat for k in ['PACKAGING', 'JAR', 'BOTTLE', 'LABEL', 'LID']):
+            return 'packaging'
+        elif any(k in cat for k in ['RAW_MATERIAL', 'FRESH', 'CUCUMBER', 'VEGGIE', 'FRUIT', 'MANGO', 'EGG', 'BEETROOT', 'CARROT']):
+            return 'raw_material'
+        elif any(k in cat for k in ['SPICES_BRINE', 'HERB', 'SALT', 'SUGAR', 'WATER', 'VINEGAR', 'SPICE']):
+            return 'spices_brine'
+        elif any(k in cat for k in ['LOGISTICS', 'COURIER', 'RIDER', 'DELIVERY']):
+            return 'logistics'
+        elif any(k in cat for k in ['MARKETING', 'AD', 'FACEBOOK', 'BOOST', 'PROMOTION']):
+            return 'marketing'
+        elif any(k in cat for k in ['UTILITIES', 'GAS', 'ELECTRICITY', 'RENT']):
+            return 'utilities'
+        else:
+            return 'other'
+
+    # Categorize expenses & build itemized breakdown per cost head
+    sub_expenses = Expense.objects.values('category', 'sub_category').annotate(total=Sum('amount'), count=Count('id'))
+
     packaging_expense = 0.0
     raw_material_expense = 0.0
     spices_brine_expense = 0.0
@@ -5600,29 +5672,82 @@ def business_profitability(request):
     utilities_rent_expense = 0.0
     other_expense = 0.0
 
-    for row in cat_expenses:
-        raw_cat = (row['category'] or '').upper()
-        cat = cat_root_map.get(raw_cat, raw_cat)
+    head_items_acc = {
+        'packaging': {},
+        'raw_material': {},
+        'spices_brine': {},
+        'logistics': {},
+        'marketing': {},
+        'utilities_other': {},
+    }
+
+    for row in sub_expenses:
+        head = _classify_expense_head(row['category'])
         amt = float(row['total'] or 0)
-        if any(k in cat for k in ['PACKAGING', 'JAR', 'BOTTLE', 'LABEL', 'LID']):
+        cnt = int(row['count'] or 0)
+
+        if head == 'packaging':
             packaging_expense += amt
-        elif any(k in cat for k in ['RAW_MATERIAL', 'CUCUMBER', 'VEGGIE', 'FRUIT', 'MANGO', 'EGG', 'BEETROOT', 'CARROT']):
+            bucket_key = 'packaging'
+        elif head == 'raw_material':
             raw_material_expense += amt
-        elif any(k in cat for k in ['SPICES_BRINE', 'HERB', 'SALT', 'SUGAR', 'WATER', 'VINEGAR', 'SPICE']):
+            bucket_key = 'raw_material'
+        elif head == 'spices_brine':
             spices_brine_expense += amt
-        elif any(k in cat for k in ['LOGISTICS', 'COURIER', 'RIDER', 'DELIVERY']):
+            bucket_key = 'spices_brine'
+        elif head == 'logistics':
             logistics_expense += amt
-        elif any(k in cat for k in ['MARKETING', 'AD', 'FACEBOOK', 'BOOST', 'PROMOTION']):
+            bucket_key = 'logistics'
+        elif head == 'marketing':
             marketing_expense += amt
-        elif any(k in cat for k in ['UTILITIES', 'GAS', 'ELECTRICITY', 'RENT']):
+            bucket_key = 'marketing'
+        elif head == 'utilities':
             utilities_rent_expense += amt
+            bucket_key = 'utilities_other'
         else:
             other_expense += amt
+            bucket_key = 'utilities_other'
+
+        sub_name = (row['sub_category'] or '').strip()
+        if not sub_name:
+            sub_name = cat_display_map.get(row['category'], row['category'] or 'General')
+        acc = head_items_acc[bucket_key].setdefault(sub_name, {'name': sub_name, 'amount': 0.0, 'count': 0})
+        acc['amount'] += amt
+        acc['count'] += cnt
 
     # Direct Production Cost (COGS) & Detailed Overhead Heads
     direct_cogs = packaging_expense + raw_material_expense + spices_brine_expense
     utilities_other_expense = utilities_rent_expense + other_expense
     indirect_overhead = logistics_expense + marketing_expense + utilities_other_expense
+
+    head_totals_map = {
+        'packaging': packaging_expense,
+        'raw_material': raw_material_expense,
+        'spices_brine': spices_brine_expense,
+        'logistics': logistics_expense,
+        'marketing': marketing_expense,
+        'utilities_other': utilities_other_expense,
+    }
+    cost_head_details = {}
+    for bkey, items_dict in head_items_acc.items():
+        h_total = head_totals_map.get(bkey, 0.0)
+        sorted_items = sorted(items_dict.values(), key=lambda x: (-x['amount'], x['name']))
+        formatted = []
+        for it in sorted_items:
+            formatted.append({
+                'name': it['name'],
+                'amount': round(it['amount'], 0),
+                'per_jar': round(it['amount'] / effective_volume, 2),
+                'count': it['count'],
+                'pct': round((it['amount'] / h_total * 100), 1) if h_total > 0 else 0,
+            })
+        cost_head_details[bkey] = {
+            'top': formatted[:3],
+            'more': formatted[3:],
+            'all': formatted,
+            'item_count': len(formatted),
+            'entry_count': sum(it['count'] for it in formatted),
+        }
 
     # Per Jar Unit Economics (Batch-allocated)
     cogs_per_jar = round(direct_cogs / effective_volume, 2)
@@ -5668,11 +5793,24 @@ def business_profitability(request):
     current_profit_per_jar = round(avg_store_price - total_cost_per_jar, 2)
     current_margin_pct = round((current_profit_per_jar / avg_store_price) * 100, 1) if avg_store_price > 0 else 0
 
-    # Break-Even Sales Volume Calculation:
-    # How many jars at current average price are needed to cover 100% of all expenses?
-    break_even_jars = int(math.ceil(total_expenses / avg_store_price)) if avg_store_price > 0 else 0
-    jars_remaining_to_breakeven = max(0, break_even_jars - jars_sold_total)
-    breakeven_progress_pct = min(100, round((jars_sold_total / break_even_jars) * 100, 1)) if break_even_jars > 0 else 100
+    # Break-Even Sales Volume Calculation (aligned with actual realized revenue vs total expenses):
+    actual_rev_per_jar = (realized_revenue / jars_sold_total) if jars_sold_total > 0 and realized_revenue > 0 else avg_store_price
+    effective_be_price = actual_rev_per_jar if actual_rev_per_jar > 0 else avg_store_price
+    is_breakeven_achieved = (total_expenses <= 0) or (realized_revenue >= total_expenses)
+
+    if total_expenses <= 0:
+        break_even_jars = 0
+        jars_remaining_to_breakeven = 0
+        breakeven_progress_pct = 100
+    elif is_breakeven_achieved:
+        break_even_jars = int(math.ceil(total_expenses / effective_be_price)) if effective_be_price > 0 else jars_sold_total
+        jars_remaining_to_breakeven = 0
+        breakeven_progress_pct = 100
+    else:
+        shortfall_bdt = total_expenses - realized_revenue
+        jars_remaining_to_breakeven = int(math.ceil(shortfall_bdt / effective_be_price)) if effective_be_price > 0 else 0
+        break_even_jars = jars_sold_total + jars_remaining_to_breakeven
+        breakeven_progress_pct = min(99.9, round((realized_revenue / total_expenses) * 100, 1))
 
     # Per-product Delivered Sales & Active Queue Demand
     delivered_by_prod = {}
@@ -5753,8 +5891,9 @@ def business_profitability(request):
     realized_net_profit = round(realized_revenue - total_expenses, 2)
     realized_recovery_pct = min(100, round((realized_revenue / total_expenses) * 100, 1)) if total_expenses > 0 else 100
 
-    # Potential Batch Revenue & Profit when full batch (realized + in-transit + current stock) is sold out:
-    batch_projected_revenue = round(realized_revenue + shipping_revenue + total_stock_value, 2)
+    # Potential Batch Revenue & Profit when full batch (realized + stock-deducted active orders + uncommitted physical stock) is sold out:
+    uncommitted_stock_value = max(0.0, round(total_stock_value - pending_paid_stock_value, 2))
+    batch_projected_revenue = round(realized_revenue + in_progress_deducted_revenue + uncommitted_stock_value, 2)
     if batch_projected_revenue <= 0:
         batch_projected_revenue = round(effective_volume * avg_store_price, 2)
     batch_projected_profit = round(batch_projected_revenue - total_expenses, 2)
@@ -5872,12 +6011,16 @@ def business_profitability(request):
         'delivered_orders_count': delivered_orders_count,
         'shipping_jars': shipping_jars,
         'packed_in_transit_jars': packed_in_transit_jars,
+        'pending_unpaid_jars': pending_unpaid_jars,
         'pipeline_jars': pipeline_jars,
         'realized_revenue': realized_revenue,
         'realized_product_sales': realized_product_sales,
         'realized_delivery_fees': realized_delivery_fees,
+        'in_progress_deducted_revenue': in_progress_deducted_revenue,
         'shipping_revenue': shipping_revenue,
+        'pending_unpaid_revenue': pending_unpaid_revenue,
         'pipeline_revenue': pipeline_revenue,
+        'uncommitted_stock_value': uncommitted_stock_value,
         'realized_net_profit': realized_net_profit,
         'realized_recovery_pct': realized_recovery_pct,
         'total_physical_stock': total_physical_stock,
@@ -5905,6 +6048,7 @@ def business_profitability(request):
         'utilities_other_expense': utilities_other_expense,
         'indirect_overhead_expense': indirect_overhead,
         'cost_percentages': cost_percentages,
+        'cost_head_details': cost_head_details,
         'avg_store_price': avg_store_price,
         'min_store_price': min_store_price,
         'max_store_price': max_store_price,
@@ -5914,6 +6058,7 @@ def business_profitability(request):
         'break_even_jars': break_even_jars,
         'jars_remaining_to_breakeven': jars_remaining_to_breakeven,
         'breakeven_progress_pct': breakeven_progress_pct,
+        'is_breakeven_achieved': is_breakeven_achieved,
         'batch_projected_revenue': batch_projected_revenue,
         'batch_projected_profit': batch_projected_profit,
         'product_profit_list': product_profit_list,

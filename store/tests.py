@@ -195,6 +195,103 @@ class CartTests(TestCase):
         self.assertEqual(cancel_log.previous_stock, 47)
         self.assertEqual(cancel_log.resulting_stock, 50)
 
+    def test_manual_order_create_and_trash_restore_adjust_stock(self):
+        from django.contrib.auth.models import User
+        from store.models import Order
+        admin_user = User.objects.create_superuser('inv_admin', 'inv@test.com', 'pass123')
+        self.client.force_login(admin_user)
+
+        resp = self.client.post(reverse('dashboard:create_manual_order'), {
+            'customer_name': 'Karim Test',
+            'customer_phone': '01711112222',
+            'delivery_address': 'Dhanmondi 27',
+            'delivery_city': 'Dhaka',
+            'delivery_zone': 'INSIDE_DHAKA',
+            'payment_method': 'COD',
+            'payment_status': 'UNPAID',
+            'product_id[]': [str(self.product.id)],
+            'quantity[]': ['4'],
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock_count, 46)
+
+        order = Order.objects.latest('id')
+        self.assertEqual(order.order_status, 'CONFIRMED')
+
+        # Soft delete restores stock
+        resp_del = self.client.post(reverse('dashboard:delete_order', args=[order.order_number]))
+        self.assertEqual(resp_del.status_code, 302)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock_count, 50)
+
+        # Restore from trash re-deducts stock
+        resp_res = self.client.post(reverse('dashboard:restore_order', args=[order.order_number]))
+        self.assertEqual(resp_res.status_code, 302)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock_count, 46)
+
+    def test_pathao_webhook_deducts_and_restores_stock(self):
+        import json
+        from unittest.mock import patch
+        from store.models import Order, OrderItem
+        order = Order.objects.create(
+            customer_name="Pathao Test",
+            customer_phone="01733334444",
+            delivery_address="Banani",
+            delivery_city="Dhaka",
+            delivery_zone="INSIDE_DHAKA",
+            subtotal=400,
+            total_amount=480,
+            order_status='PENDING',
+            pathao_consignment_id='PTH-12345',
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            unit_price=400,
+            quantity=5,
+            total_price=2000,
+        )
+
+        with patch.object(Order, 'sync_pathao_status', return_value=None):
+            # Pathao marks pickup_assigned -> CONFIRMED -> deducts 5
+            resp1 = self.client.post(
+                reverse('store:pathao_webhook'),
+                data=json.dumps({'consignment_id': 'PTH-12345', 'order_status': 'Pickup_Assigned'}),
+                content_type='application/json',
+            )
+            self.assertEqual(resp1.status_code, 200)
+            self.product.refresh_from_db()
+            self.assertEqual(self.product.stock_count, 45)
+
+            # Pathao marks returned -> CANCELLED -> restores 5
+            resp2 = self.client.post(
+                reverse('store:pathao_webhook'),
+                data=json.dumps({'consignment_id': 'PTH-12345', 'order_status': 'Returned'}),
+                content_type='application/json',
+            )
+            self.assertEqual(resp2.status_code, 200)
+            self.product.refresh_from_db()
+            self.assertEqual(self.product.stock_count, 50)
+
+    def test_low_stock_threshold_triggers_dashboard_indication(self):
+        from django.contrib.auth.models import User
+        admin_user = User.objects.create_superuser('low_admin', 'low@test.com', 'pass123')
+        self.client.force_login(admin_user)
+
+        self.product.min_stock_threshold = 15
+        self.product.stock_count = 4
+        self.product.is_in_stock = True
+        self.product.save()
+
+        self.assertTrue(self.product.is_low_stock)
+        resp = self.client.get(reverse('dashboard:index'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.product.name)
+        self.assertContains(resp, 'Low Stock')
+
     def test_out_of_stock_product_visible_on_homepage(self):
         # Product with 0 stock but is_in_stock=True (Visible) should be on homepage with Pre-Order
         self.product.is_in_stock = True

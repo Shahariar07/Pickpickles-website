@@ -59,35 +59,8 @@ from django.core.cache import cache
 def index(request):
     cached_data = cache.get('pkp_home_catalog_v1')
     if cached_data is None:
-        # Products with active promotional/featured badges appear first in the catalog grid
-        badge_featured_priority = Case(
-            When(
-                Q(custom_badge__icontains='flash') |
-                Q(custom_badge__icontains='⚡') |
-                Q(custom_badge__icontains='season') |
-                Q(custom_badge__icontains='ended') |
-                Q(custom_badge__icontains='শেষ'),
-                then=Value(3)
-            ),
-            When(
-                Q(custom_badge__icontains='new') |
-                Q(custom_badge__icontains='arrival') |
-                Q(custom_badge__icontains='launch') |
-                Q(custom_badge__icontains='নতুন'),
-                then=Value(2)
-            ),
-            When(Q(custom_badge__isnull=False) & ~Q(custom_badge=''), then=Value(1)),
-            default=Value(0),
-            output_field=IntegerField()
-        )
-
-        has_sale_badge = Case(
-            When(Q(custom_badge__isnull=False) & ~Q(custom_badge=''), then=Value(1)),
-            default=Value(0),
-            output_field=IntegerField()
-        )
-
         # Single optimized query for all in-stock products (avoids duplicate OrderItem JOIN+SUM scans)
+        # Keep featured products on top; sort low-to-high by price (cheaper jars first, higher-priced lower down)
         all_products_list = list(
             Product.objects.filter(is_in_stock=True).select_related('category').annotate(
                 total_sold=Coalesce(
@@ -98,9 +71,7 @@ def index(request):
                     Value(0),
                     output_field=IntegerField()
                 ),
-                badge_featured_priority=badge_featured_priority,
-                has_sale_badge=has_sale_badge
-            ).order_by('-badge_featured_priority', '-total_sold', '-is_featured', '-id')
+            ).order_by('-is_featured', 'price_bdt', '-total_sold', 'id')
         )
 
         # Derive top 3 best sellers from the same evaluated product list (zero extra JOIN queries)
@@ -219,12 +190,7 @@ def product_detail(request, slug):
     if not product.is_in_stock and not (request.user.is_authenticated and request.user.is_staff):
         messages.info(request, f'"{product.name}" বর্তমানে স্টোরে প্রদর্শিত নেই।')
         return redirect('store:index')
-    has_sale_badge = Case(
-        When(Q(custom_badge__isnull=False) & ~Q(custom_badge=''), then=Value(1)),
-        default=Value(0),
-        output_field=IntegerField()
-    )
-    related_products = Product.objects.filter(is_in_stock=True).exclude(id=product.id).annotate(has_sale_badge=has_sale_badge).order_by('-has_sale_badge', '-is_featured', 'id')[:6]
+    related_products = Product.objects.filter(is_in_stock=True).exclude(id=product.id).order_by('-is_featured', 'price_bdt', 'id')[:6]
     reviews = product.reviews.filter(is_approved=True).order_by('-created_at')
 
     top_best_sellers_qs = Product.objects.filter(is_in_stock=True).annotate(
@@ -406,7 +372,7 @@ def cart_view(request):
         'grand_total': grand_total,
         'free_delivery_unlocked': cart.is_free_delivery(),
         'items_needed_for_free_delivery': cart.items_needed_for_free_delivery(),
-        'add_more_products': Product.objects.filter(is_in_stock=True).order_by('-is_featured', 'name'),
+        'add_more_products': Product.objects.filter(is_in_stock=True).order_by('-is_featured', 'price_bdt', 'name'),
     })
 
 
@@ -1387,13 +1353,18 @@ def pathao_webhook(request):
             'delivery_failed': 'CANCELLED',
         }
         
+        old_status = order.order_status
         if clean in status_map:
             mapped = status_map[clean]
             order.order_status = mapped
             if mapped == 'DELIVERED' and order.payment_status == 'UNPAID':
                 order.payment_status = 'PAID'
-        
+
         order.save(update_fields=['pathao_order_status', 'order_status', 'payment_status'])
+
+        if clean in status_map and status_map[clean] != old_status:
+            from dashboard.views import adjust_inventory_for_order_status_change
+            adjust_inventory_for_order_status_change(order, old_status, status_map[clean])
         
     return JsonResponse({
         'status': 'success',

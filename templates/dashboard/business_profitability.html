@@ -125,25 +125,33 @@
         </div>
 
         <!-- KPI 5: Break-Even Volume -->
-        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-amber-200 bg-amber-50/20 shadow-xs hover:border-amber-400 transition" title="Number of jars needed to sell at avg price to fully recover total ৳{{ total_expenses }} expenses">
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border {% if is_breakeven_achieved %}border-emerald-200 bg-emerald-50/20 hover:border-emerald-400{% else %}border-amber-200 bg-amber-50/20 hover:border-amber-400{% endif %} shadow-xs transition" title="Actual jars needed to recover total ৳{{ total_expenses|floatformat:0 }} expenses based on realized sales">
             <div class="flex items-center justify-between">
-                <span class="text-[10px] font-black uppercase tracking-wider text-amber-800">Break-Even (ব্রেক-ইভেন)</span>
-                <span class="w-7 h-7 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-xs">
-                    <i class="fa-solid fa-bullseye"></i>
+                <span class="text-[10px] font-black uppercase tracking-wider {% if is_breakeven_achieved %}text-emerald-800{% else %}text-amber-800{% endif %}">Break-Even (ব্রেক-ইভেন)</span>
+                <span class="w-7 h-7 rounded-xl {% if is_breakeven_achieved %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %} flex items-center justify-center text-xs">
+                    <i class="fa-solid {% if is_breakeven_achieved %}fa-circle-check{% else %}fa-bullseye{% endif %}"></i>
                 </span>
             </div>
             <div class="mt-2">
-                <div class="font-display font-black text-xl sm:text-2xl text-amber-900">{{ break_even_jars }} <span class="text-sm font-bold text-amber-700">Jars</span></div>
+                <div class="font-display font-black text-xl sm:text-2xl {% if is_breakeven_achieved %}text-emerald-900{% else %}text-amber-900{% endif %}">{{ break_even_jars }} <span class="text-sm font-bold {% if is_breakeven_achieved %}text-emerald-700{% else %}text-amber-700{% endif %}">Jars</span></div>
+                {% if is_breakeven_achieved %}
+                <div class="text-[11px] text-emerald-700 font-semibold mt-0.5">খরচ উঠে নিট লাভে (+৳{{ realized_net_profit|floatformat:0 }}) ✅</div>
+                {% else %}
                 <div class="text-[11px] text-amber-700 font-semibold mt-0.5">আসল খরচ উঠে আসার টার্গেট ({{ breakeven_progress_pct }}%)</div>
+                {% endif %}
             </div>
-            <div class="mt-2.5 pt-2 border-t border-amber-100 text-[10px] text-gray-600 flex justify-between items-center">
+            <div class="mt-2.5 pt-2 border-t {% if is_breakeven_achieved %}border-emerald-100{% else %}border-amber-100{% endif %} text-[10px] text-gray-600 flex justify-between items-center">
                 <span>ডেলিভার্ড: <strong class="text-emerald-800 font-black">{{ jars_delivered }}</strong></span>
+                {% if is_breakeven_achieved %}
+                <span class="text-emerald-700 font-black">সম্পন্ন (১০০%) ✓</span>
+                {% else %}
                 <span>বাকি: <strong class="text-amber-800">{{ jars_remaining_to_breakeven }} টি</strong></span>
+                {% endif %}
             </div>
         </div>
 
         <!-- KPI 6: Total Accounted Batch Volume -->
-        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-indigo-200 bg-indigo-50/20 shadow-xs hover:border-indigo-400 transition" title="Physical Inventory Stock ({{ total_physical_stock }}) + Packed/In-Transit ({{ packed_in_transit_jars }}) + Delivered Jars ({{ jars_delivered }})">
+        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-indigo-200 bg-indigo-50/20 shadow-xs hover:border-indigo-400 transition" title="Physical Inventory Stock ({{ total_physical_stock }}) + Confirmed/Packing/In-Transit ({{ packed_in_transit_jars }}) + Delivered/Paid Jars ({{ jars_delivered }})">
             <div class="flex items-center justify-between">
                 <span class="text-[10px] font-black uppercase tracking-wider text-indigo-800">Production Batch (মোট জার)</span>
                 <span class="w-7 h-7 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center text-xs">
@@ -152,13 +160,13 @@
             </div>
             <div class="mt-2">
                 <div class="font-display font-black text-xl sm:text-2xl text-indigo-900">{{ batch_volume }} <span class="text-sm font-bold text-indigo-700">Jars</span></div>
-                <div class="text-[11px] text-indigo-700 font-semibold mt-0.5">স্টক ({{ total_physical_stock }}) + বিক্রি/চলমান ({{ total_jars_sold }})</div>
+                <div class="text-[11px] text-indigo-700 font-semibold mt-0.5">স্টক ({{ total_physical_stock }}) + চলমান ({{ packed_in_transit_jars }}) + ডেলিভার্ড ({{ jars_delivered }})</div>
             </div>
             <div class="mt-2.5 pt-2 border-t border-indigo-100 text-[10px] text-gray-600 flex justify-between items-center">
                 <span>স্টকে: <strong class="text-indigo-900">{{ total_physical_stock }}</strong></span>
                 <span>ডেলিভার্ড: <strong class="text-emerald-800 font-black">{{ jars_delivered }}</strong></span>
                 {% if packed_in_transit_jars > 0 %}
-                <span class="text-amber-800 font-bold" title="Packed / In Transit">পথে: {{ packed_in_transit_jars }}</span>
+                <span class="text-amber-800 font-bold" title="Confirmed, Packing & Out for Delivery (stock already deducted)">চলমান: {{ packed_in_transit_jars }}</span>
                 {% endif %}
             </div>
         </div>
@@ -263,7 +271,7 @@
     </div>
 
     <!-- Section 2: খরচের খাতভিত্তিক বিস্তারিত বিশ্লেষণ (6-Head Cost Breakdown) & Batch Economics -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         
         <!-- Left: Category-wise Cost Contribution (2 cols) -->
         <div class="lg:col-span-2 bg-white p-6 rounded-3xl border border-gray-200 shadow-xs space-y-5">
@@ -327,127 +335,289 @@
                 </div>
             </div>
 
-            <!-- 6 Cost Cards Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-2">
+            <!-- 6 Cost Cards Grid (with itemized breakdown per head) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-2 items-start">
                 
                 <!-- 1. Packaging Cost Card -->
-                <div class="p-4 rounded-2xl border border-amber-200 bg-amber-50/25">
-                    <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-jar text-amber-600"></i>
-                            <span>গ্লাস জার ও প্যাকেজিং</span>
-                        </span>
-                        <span class="text-xs font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md shrink-0">
-                            ৳{{ packaging_per_jar }}/জার
-                        </span>
+                <div class="p-4 rounded-2xl border border-amber-200 bg-amber-50/25 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-jar text-amber-600"></i>
+                                <span>গ্লাস জার ও প্যাকেজিং</span>
+                            </span>
+                            <span class="text-xs font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md shrink-0">
+                                ৳{{ packaging_per_jar }}/জার
+                            </span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
+                            <span>মোট: <strong>৳{{ packaging_expense|floatformat:0 }}</strong></span>
+                            <span class="text-[11px] font-bold text-amber-800">{{ cost_percentages.packaging }}% • {{ cost_head_details.packaging.entry_count }} এন্ট্রি</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
-                        <span>মোট: <strong>৳{{ packaging_expense|floatformat:0 }}</strong></span>
-                        <span class="text-[11px] font-bold text-amber-800">{{ cost_percentages.packaging }}%</span>
+                    {% if cost_head_details.packaging.all %}
+                    <div class="mt-2.5 pt-2.5 border-t border-amber-200/70 space-y-1.5 text-[11px]">
+                        {% for item in cost_head_details.packaging.top %}
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-gray-700 leading-snug truncate" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                            <span class="font-mono font-bold text-amber-950 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-500 font-normal">(৳{{ item.per_jar }})</span></span>
+                        </div>
+                        {% endfor %}
+                        {% if cost_head_details.packaging.more %}
+                        <details class="cost-head-details relative group pt-1">
+                            <summary class="cursor-pointer list-none text-[10px] font-extrabold text-amber-800 hover:text-amber-950 flex items-center justify-between bg-amber-100/60 hover:bg-amber-100 px-2 py-1 rounded-lg transition select-none">
+                                <span>আরও {{ cost_head_details.packaging.more|length }}টি আইটেম দেখুন</span>
+                                <i class="fa-solid fa-chevron-down text-[9px] transition-transform group-open:rotate-180"></i>
+                            </summary>
+                            <div class="absolute left-0 right-0 top-full z-30 mt-1.5 bg-white border border-amber-200 rounded-xl shadow-xl p-3 max-h-60 overflow-y-auto space-y-1.5">
+                                {% for item in cost_head_details.packaging.more %}
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-gray-700 leading-snug" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                                    <span class="font-mono font-semibold text-gray-900 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-400 font-normal">(৳{{ item.per_jar }})</span></span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
                     </div>
-                    <div class="text-[10px] text-gray-500 mt-1">
-                        ফুড-গ্রেড গ্লাস জার, মেটাল ক্যাপ, স্টিকার ও কার্টন বক্স।
-                    </div>
+                    {% else %}
+                    <div class="text-[10px] text-gray-400 mt-2">কোনো খরচ যুক্ত হয়নি।</div>
+                    {% endif %}
                 </div>
 
                 <!-- 2. Raw Material Cost Card -->
-                <div class="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/25">
-                    <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-carrot text-emerald-600"></i>
-                            <span>শসা, ফলমূল ও কাঁচা সবজি</span>
-                        </span>
-                        <span class="text-xs font-black text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-md shrink-0">
-                            ৳{{ raw_produce_per_jar }}/জার
-                        </span>
+                <div class="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/25 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-carrot text-emerald-600"></i>
+                                <span>শসা, ফলমূল ও কাঁচা সবজি</span>
+                            </span>
+                            <span class="text-xs font-black text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-md shrink-0">
+                                ৳{{ raw_produce_per_jar }}/জার
+                            </span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
+                            <span>মোট: <strong>৳{{ raw_material_expense|floatformat:0 }}</strong></span>
+                            <span class="text-[11px] font-bold text-emerald-800">{{ cost_percentages.raw_material }}% • {{ cost_head_details.raw_material.entry_count }} এন্ট্রি</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
-                        <span>মোট: <strong>৳{{ raw_material_expense|floatformat:0 }}</strong></span>
-                        <span class="text-[11px] font-bold text-emerald-800">{{ cost_percentages.raw_material }}%</span>
+                    {% if cost_head_details.raw_material.all %}
+                    <div class="mt-2.5 pt-2.5 border-t border-emerald-200/70 space-y-1.5 text-[11px]">
+                        {% for item in cost_head_details.raw_material.top %}
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-gray-700 leading-snug truncate" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                            <span class="font-mono font-bold text-emerald-950 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-500 font-normal">(৳{{ item.per_jar }})</span></span>
+                        </div>
+                        {% endfor %}
+                        {% if cost_head_details.raw_material.more %}
+                        <details class="cost-head-details relative group pt-1">
+                            <summary class="cursor-pointer list-none text-[10px] font-extrabold text-emerald-800 hover:text-emerald-950 flex items-center justify-between bg-emerald-100/60 hover:bg-emerald-100 px-2 py-1 rounded-lg transition select-none">
+                                <span>আরও {{ cost_head_details.raw_material.more|length }}টি আইটেম দেখুন</span>
+                                <i class="fa-solid fa-chevron-down text-[9px] transition-transform group-open:rotate-180"></i>
+                            </summary>
+                            <div class="absolute left-0 right-0 top-full z-30 mt-1.5 bg-white border border-emerald-200 rounded-xl shadow-xl p-3 max-h-60 overflow-y-auto space-y-1.5">
+                                {% for item in cost_head_details.raw_material.more %}
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-gray-700 leading-snug" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                                    <span class="font-mono font-semibold text-gray-900 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-400 font-normal">(৳{{ item.per_jar }})</span></span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
                     </div>
-                    <div class="text-[10px] text-gray-500 mt-1">
-                        তাজা শসা, জলপাই, আম, রসুন, কাঁচামরিচ ও মূল কাঁচামাল।
-                    </div>
+                    {% else %}
+                    <div class="text-[10px] text-gray-400 mt-2">কোনো খরচ যুক্ত হয়নি।</div>
+                    {% endif %}
                 </div>
 
                 <!-- 3. Spices & Brine Cost Card -->
-                <div class="p-4 rounded-2xl border border-teal-200 bg-teal-50/25">
-                    <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-extrabold text-teal-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-leaf text-teal-600"></i>
-                            <span>ভিনেগার, তেল ও মশলা</span>
-                        </span>
-                        <span class="text-xs font-black text-teal-900 bg-teal-100 px-2 py-0.5 rounded-md shrink-0">
-                            ৳{{ spices_per_jar }}/জার
-                        </span>
+                <div class="p-4 rounded-2xl border border-teal-200 bg-teal-50/25 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-extrabold text-teal-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-leaf text-teal-600"></i>
+                                <span>ভিনেগার, তেল ও মশলা</span>
+                            </span>
+                            <span class="text-xs font-black text-teal-900 bg-teal-100 px-2 py-0.5 rounded-md shrink-0">
+                                ৳{{ spices_per_jar }}/জার
+                            </span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
+                            <span>মোট: <strong>৳{{ spices_brine_expense|floatformat:0 }}</strong></span>
+                            <span class="text-[11px] font-bold text-teal-800">{{ cost_percentages.spices_brine }}% • {{ cost_head_details.spices_brine.entry_count }} এন্ট্রি</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
-                        <span>মোট: <strong>৳{{ spices_brine_expense|floatformat:0 }}</strong></span>
-                        <span class="text-[11px] font-bold text-teal-800">{{ cost_percentages.spices_brine }}%</span>
+                    {% if cost_head_details.spices_brine.all %}
+                    <div class="mt-2.5 pt-2.5 border-t border-teal-200/70 space-y-1.5 text-[11px]">
+                        {% for item in cost_head_details.spices_brine.top %}
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-gray-700 leading-snug truncate" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                            <span class="font-mono font-bold text-teal-950 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-500 font-normal">(৳{{ item.per_jar }})</span></span>
+                        </div>
+                        {% endfor %}
+                        {% if cost_head_details.spices_brine.more %}
+                        <details class="cost-head-details relative group pt-1">
+                            <summary class="cursor-pointer list-none text-[10px] font-extrabold text-teal-800 hover:text-teal-950 flex items-center justify-between bg-teal-100/60 hover:bg-teal-100 px-2 py-1 rounded-lg transition select-none">
+                                <span>আরও {{ cost_head_details.spices_brine.more|length }}টি আইটেম দেখুন</span>
+                                <i class="fa-solid fa-chevron-down text-[9px] transition-transform group-open:rotate-180"></i>
+                            </summary>
+                            <div class="absolute left-0 right-0 top-full z-30 mt-1.5 bg-white border border-teal-200 rounded-xl shadow-xl p-3 max-h-60 overflow-y-auto space-y-1.5">
+                                {% for item in cost_head_details.spices_brine.more %}
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-gray-700 leading-snug" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                                    <span class="font-mono font-semibold text-gray-900 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-400 font-normal">(৳{{ item.per_jar }})</span></span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
                     </div>
-                    <div class="text-[10px] text-gray-500 mt-1">
-                        সরিষার তেল, অ্যাপেল/আখ ভিনেগার, হিমালয়ান লবণ ও স্পেশাল মশলা।
-                    </div>
+                    {% else %}
+                    <div class="text-[10px] text-gray-400 mt-2">কোনো খরচ যুক্ত হয়নি।</div>
+                    {% endif %}
                 </div>
 
                 <!-- 4. Courier & Logistics Cost Card -->
-                <div class="p-4 rounded-2xl border border-blue-200 bg-blue-50/25">
-                    <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-extrabold text-blue-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-truck-fast text-blue-600"></i>
-                            <span>পরিবহন ও লজিস্টিকস</span>
-                        </span>
-                        <span class="text-xs font-black text-blue-900 bg-blue-100 px-2 py-0.5 rounded-md shrink-0">
-                            ৳{{ logistics_per_jar }}/জার
-                        </span>
+                <div class="p-4 rounded-2xl border border-blue-200 bg-blue-50/25 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-extrabold text-blue-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-truck-fast text-blue-600"></i>
+                                <span>পরিবহন ও লজিস্টিকস</span>
+                            </span>
+                            <span class="text-xs font-black text-blue-900 bg-blue-100 px-2 py-0.5 rounded-md shrink-0">
+                                ৳{{ logistics_per_jar }}/জার
+                            </span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
+                            <span>মোট: <strong>৳{{ logistics_expense|floatformat:0 }}</strong></span>
+                            <span class="text-[11px] font-bold text-blue-800">{{ cost_percentages.logistics }}% • {{ cost_head_details.logistics.entry_count }} এন্ট্রি</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
-                        <span>মোট: <strong>৳{{ logistics_expense|floatformat:0 }}</strong></span>
-                        <span class="text-[11px] font-bold text-blue-800">{{ cost_percentages.logistics }}%</span>
+                    {% if cost_head_details.logistics.all %}
+                    <div class="mt-2.5 pt-2.5 border-t border-blue-200/70 space-y-1.5 text-[11px]">
+                        {% for item in cost_head_details.logistics.top %}
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-gray-700 leading-snug truncate" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                            <span class="font-mono font-bold text-blue-950 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-500 font-normal">(৳{{ item.per_jar }})</span></span>
+                        </div>
+                        {% endfor %}
+                        {% if cost_head_details.logistics.more %}
+                        <details class="cost-head-details relative group pt-1">
+                            <summary class="cursor-pointer list-none text-[10px] font-extrabold text-blue-800 hover:text-blue-950 flex items-center justify-between bg-blue-100/60 hover:bg-blue-100 px-2 py-1 rounded-lg transition select-none">
+                                <span>আরও {{ cost_head_details.logistics.more|length }}টি আইটেম দেখুন</span>
+                                <i class="fa-solid fa-chevron-down text-[9px] transition-transform group-open:rotate-180"></i>
+                            </summary>
+                            <div class="absolute left-0 right-0 top-full z-30 mt-1.5 bg-white border border-blue-200 rounded-xl shadow-xl p-3 max-h-60 overflow-y-auto space-y-1.5">
+                                {% for item in cost_head_details.logistics.more %}
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-gray-700 leading-snug" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                                    <span class="font-mono font-semibold text-gray-900 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-400 font-normal">(৳{{ item.per_jar }})</span></span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
                     </div>
-                    <div class="text-[10px] text-gray-500 mt-1">
-                        কাঁচামাল পরিবহন, কুরিয়ার ভর্তুকি ও ডেলিভারি লজিস্টিকস ব্যয়।
-                    </div>
+                    {% else %}
+                    <div class="text-[10px] text-gray-400 mt-2">কোনো খরচ যুক্ত হয়নি।</div>
+                    {% endif %}
                 </div>
 
                 <!-- 5. Marketing & Ads Cost Card -->
-                <div class="p-4 rounded-2xl border border-pink-200 bg-pink-50/25">
-                    <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-extrabold text-pink-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-bullhorn text-pink-600"></i>
-                            <span>মার্কেটিং ও বিজ্ঞাপন</span>
-                        </span>
-                        <span class="text-xs font-black text-pink-900 bg-pink-100 px-2 py-0.5 rounded-md shrink-0">
-                            ৳{{ marketing_per_jar }}/জার
-                        </span>
+                <div class="p-4 rounded-2xl border border-pink-200 bg-pink-50/25 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-extrabold text-pink-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-bullhorn text-pink-600"></i>
+                                <span>মার্কেটিং ও বিজ্ঞাপন</span>
+                            </span>
+                            <span class="text-xs font-black text-pink-900 bg-pink-100 px-2 py-0.5 rounded-md shrink-0">
+                                ৳{{ marketing_per_jar }}/জার
+                            </span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
+                            <span>মোট: <strong>৳{{ marketing_expense|floatformat:0 }}</strong></span>
+                            <span class="text-[11px] font-bold text-pink-800">{{ cost_percentages.marketing }}% • {{ cost_head_details.marketing.entry_count }} এন্ট্রি</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
-                        <span>মোট: <strong>৳{{ marketing_expense|floatformat:0 }}</strong></span>
-                        <span class="text-[11px] font-bold text-pink-800">{{ cost_percentages.marketing }}%</span>
+                    {% if cost_head_details.marketing.all %}
+                    <div class="mt-2.5 pt-2.5 border-t border-pink-200/70 space-y-1.5 text-[11px]">
+                        {% for item in cost_head_details.marketing.top %}
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-gray-700 leading-snug truncate" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                            <span class="font-mono font-bold text-pink-950 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-500 font-normal">(৳{{ item.per_jar }})</span></span>
+                        </div>
+                        {% endfor %}
+                        {% if cost_head_details.marketing.more %}
+                        <details class="cost-head-details relative group pt-1">
+                            <summary class="cursor-pointer list-none text-[10px] font-extrabold text-pink-800 hover:text-pink-950 flex items-center justify-between bg-pink-100/60 hover:bg-pink-100 px-2 py-1 rounded-lg transition select-none">
+                                <span>আরও {{ cost_head_details.marketing.more|length }}টি আইটেম দেখুন</span>
+                                <i class="fa-solid fa-chevron-down text-[9px] transition-transform group-open:rotate-180"></i>
+                            </summary>
+                            <div class="absolute left-0 right-0 top-full z-30 mt-1.5 bg-white border border-pink-200 rounded-xl shadow-xl p-3 max-h-60 overflow-y-auto space-y-1.5">
+                                {% for item in cost_head_details.marketing.more %}
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-gray-700 leading-snug" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                                    <span class="font-mono font-semibold text-gray-900 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-400 font-normal">(৳{{ item.per_jar }})</span></span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
                     </div>
-                    <div class="text-[10px] text-gray-500 mt-1">
-                        ফেসবুক/ইনস্টাগ্রাম বুস্টিং, কনটেন্ট তৈরি ও প্রমোশনাল ক্যাম্পেইন।
-                    </div>
+                    {% else %}
+                    <div class="text-[10px] text-gray-400 mt-2">কোনো খরচ যুক্ত হয়নি।</div>
+                    {% endif %}
                 </div>
 
                 <!-- 6. Utilities, Damage & Other Overhead Card -->
-                <div class="p-4 rounded-2xl border border-purple-200 bg-purple-50/25">
-                    <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-extrabold text-purple-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-bolt text-purple-600"></i>
-                            <span>কিচেন ইউটিলিটি ও অন্যান্য</span>
-                        </span>
-                        <span class="text-xs font-black text-purple-900 bg-purple-100 px-2 py-0.5 rounded-md shrink-0">
-                            ৳{{ utilities_other_per_jar }}/জার
-                        </span>
+                <div class="p-4 rounded-2xl border border-purple-200 bg-purple-50/25 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-extrabold text-purple-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-bolt text-purple-600"></i>
+                                <span>কিচেন ইউটিলিটি ও অন্যান্য</span>
+                            </span>
+                            <span class="text-xs font-black text-purple-900 bg-purple-100 px-2 py-0.5 rounded-md shrink-0">
+                                ৳{{ utilities_other_per_jar }}/জার
+                            </span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
+                            <span>মোট: <strong>৳{{ utilities_other_expense|floatformat:0 }}</strong></span>
+                            <span class="text-[11px] font-bold text-purple-800">{{ cost_percentages.utilities_other }}% • {{ cost_head_details.utilities_other.entry_count }} এন্ট্রি</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xs text-gray-700 flex items-center justify-between">
-                        <span>মোট: <strong>৳{{ utilities_other_expense|floatformat:0 }}</strong></span>
-                        <span class="text-[11px] font-bold text-purple-800">{{ cost_percentages.utilities_other }}%</span>
+                    {% if cost_head_details.utilities_other.all %}
+                    <div class="mt-2.5 pt-2.5 border-t border-purple-200/70 space-y-1.5 text-[11px]">
+                        {% for item in cost_head_details.utilities_other.top %}
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-gray-700 leading-snug truncate" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                            <span class="font-mono font-bold text-purple-950 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-500 font-normal">(৳{{ item.per_jar }})</span></span>
+                        </div>
+                        {% endfor %}
+                        {% if cost_head_details.utilities_other.more %}
+                        <details class="cost-head-details relative group pt-1">
+                            <summary class="cursor-pointer list-none text-[10px] font-extrabold text-purple-800 hover:text-purple-950 flex items-center justify-between bg-purple-100/60 hover:bg-purple-100 px-2 py-1 rounded-lg transition select-none">
+                                <span>আরও {{ cost_head_details.utilities_other.more|length }}টি আইটেম দেখুন</span>
+                                <i class="fa-solid fa-chevron-down text-[9px] transition-transform group-open:rotate-180"></i>
+                            </summary>
+                            <div class="absolute left-0 right-0 top-full z-30 mt-1.5 bg-white border border-purple-200 rounded-xl shadow-xl p-3 max-h-60 overflow-y-auto space-y-1.5">
+                                {% for item in cost_head_details.utilities_other.more %}
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-gray-700 leading-snug" title="{{ item.name }} ({{ item.count }}টি এন্ট্রি)">• {{ item.name }}</span>
+                                    <span class="font-mono font-semibold text-gray-900 shrink-0 text-right">৳{{ item.amount|floatformat:0 }} <span class="text-[9px] text-gray-400 font-normal">(৳{{ item.per_jar }})</span></span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
                     </div>
-                    <div class="text-[10px] text-gray-500 mt-1">
-                        গ্যাস, বিদ্যুৎ, কিচেন সরঞ্জাম, ড্যামেজ ও অন্যান্য পরিচালন খরচ।
-                    </div>
+                    {% else %}
+                    <div class="text-[10px] text-gray-400 mt-2">কোনো খরচ যুক্ত হয়নি।</div>
+                    {% endif %}
                 </div>
 
             </div>
@@ -463,26 +633,31 @@
                     আদায়কৃত আয় ও পূর্ণ ব্যাচের লাভজনকতা
                 </h3>
                 <p class="text-xs text-gray-300 mt-1 leading-relaxed">
-                    মোট <strong>{{ batch_volume }}টি জারের</strong> মধ্যে <strong>{{ jars_delivered }}টি ডেলিভার্ড</strong>, <strong>{{ packed_in_transit_jars }}টি চলমান/প্যাকড</strong> এবং <strong>{{ total_physical_stock }}টি স্টকে</strong> রয়েছে:
+                    মোট <strong>{{ batch_volume }}টি জারের</strong> মধ্যে <strong>{{ jars_delivered }}টি ডেলিভার্ড/পেইড</strong>, <strong>{{ packed_in_transit_jars }}টি কনফার্মড/প্যাকিং/কুরিয়ারে</strong> এবং <strong>{{ total_physical_stock }}টি স্টকে</strong> রয়েছে:
                 </p>
             </div>
 
-            <!-- Realized + Pipeline + Stock Breakdown Box -->
+            <!-- Realized + Active Stock-Deducted + Stock Breakdown Box -->
             <div class="space-y-2.5 bg-white/5 p-4 rounded-2xl border border-white/10 backdrop-blur-xs text-xs">
                 <div class="flex items-center justify-between">
-                    <span class="text-gray-300">আদায়কৃত আয় ({{ jars_delivered }} জার ডেলিভার্ড):</span>
+                    <span class="text-gray-300">আদায়কৃত আয় ({{ jars_delivered }} জার ডেলিভার্ড/পেইড):</span>
                     <strong class="font-mono text-sm font-black text-emerald-400">৳{{ realized_revenue|floatformat:0 }}</strong>
                 </div>
-                {% if shipping_jars > 0 or pipeline_jars > 0 %}
-                <div class="flex items-center justify-between">
-                    <span class="text-gray-300">কুরিয়ার/পাইপলাইনে চলমান অর্ডার:</span>
-                    <strong class="font-mono text-sm font-bold text-amber-300">৳{{ shipping_revenue|add:pipeline_revenue|floatformat:0 }}</strong>
+                {% if packed_in_transit_jars > 0 %}
+                <div class="flex items-center justify-between" title="Confirmed, Packing & Out for Delivery orders whose jars are already deducted from stock">
+                    <span class="text-gray-300">কনফার্মড / প্যাকিং / কুরিয়ারে ({{ packed_in_transit_jars }} জার):</span>
+                    <strong class="font-mono text-sm font-bold text-amber-300">৳{{ in_progress_deducted_revenue|floatformat:0 }}</strong>
                 </div>
                 {% endif %}
                 <div class="flex items-center justify-between">
                     <span class="text-gray-300">মজুত স্টকের বিক্রয়মূল্য ({{ total_physical_stock }} জার):</span>
-                    <strong class="font-mono text-sm font-bold text-sky-300">৳{{ total_stock_value|floatformat:0 }}</strong>
+                    <strong class="font-mono text-sm font-bold text-sky-300">৳{{ uncommitted_stock_value|floatformat:0 }}</strong>
                 </div>
+                {% if pending_unpaid_jars > 0 %}
+                <div class="text-[10px] text-gray-400 bg-white/5 px-2.5 py-1.5 rounded-lg border border-white/5">
+                    নোট: পেন্ডিং {{ pending_unpaid_jars }} জার (৳{{ pending_unpaid_revenue|floatformat:0 }}) এখনো স্টক থেকে কাটা হয়নি, তাই উপরের মজুত স্টকেই হিসাবভুক্ত আছে।
+                </div>
+                {% endif %}
                 <div class="pt-2 border-t border-white/10 flex items-center justify-between">
                     <span class="text-gray-300">পূর্ণ ব্যাচ প্রত্যাশিত আয় (Revenue):</span>
                     <strong class="font-mono text-base font-black text-emerald-400">৳{{ batch_projected_revenue|floatformat:0 }}</strong>
@@ -508,7 +683,11 @@
                 </div>
                 <div class="text-[11px] text-gray-400 flex items-center justify-between">
                     <span>নগদ খরচ রিকভারি: <strong class="text-emerald-300">{{ realized_recovery_pct }}%</strong></span>
+                    {% if is_breakeven_achieved %}
+                    <span>ব্রেক-ইভেন: <strong class="text-emerald-300">সম্পন্ন (+৳{{ realized_net_profit|floatformat:0 }} লাভ) ✓</strong></span>
+                    {% else %}
                     <span>ব্রেক-ইভেন বাকি: <strong class="text-amber-300">{{ jars_remaining_to_breakeven }} জার</strong></span>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -1012,6 +1191,23 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     recalculate();
+
+    // Floating cost-head breakdown popovers: keep only one open & close on outside click
+    const costDetails = document.querySelectorAll('details.cost-head-details');
+    costDetails.forEach((el) => {
+        el.addEventListener('toggle', () => {
+            if (el.open) {
+                costDetails.forEach((other) => {
+                    if (other !== el) other.open = false;
+                });
+            }
+        });
+    });
+    document.addEventListener('click', (e) => {
+        costDetails.forEach((el) => {
+            if (el.open && !el.contains(e.target)) el.open = false;
+        });
+    });
 });
 </script>
 {% endblock %}
