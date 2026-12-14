@@ -366,6 +366,51 @@ class CartTests(TestCase):
                 self.assertIn('Backup Test Buyer', mail.outbox[0].body)
                 self.assertEqual(len(mail.outbox[0].attachments), 1)
 
+    def test_dashboard_combo_pack_crud_and_storefront_one_click(self):
+        from django.contrib.auth.models import User
+        from store.models import ComboPack
+        admin_user = User.objects.create_superuser('pack_admin', 'pack@test.com', 'pass123')
+        self.client.force_login(admin_user)
+
+        p2 = Product.objects.create(
+            name='Spicy Naga Test',
+            slug='spicy-naga-test',
+            category=self.category,
+            tagline='Hot',
+            description='Hot',
+            price_bdt=Decimal('450.00'),
+            is_in_stock=True,
+            stock_count=10,
+        )
+
+        resp_create = self.client.post(reverse('dashboard:combo_packs'), {
+            'action': 'create_pack',
+            'name': 'Spice Lovers Custom Pack',
+            'slug': 'spice-test',
+            'badge_text': '🔥 2-Jar Combo',
+            'promo_badge_text': '🎁 ৳100 OFF',
+            'utm_keywords': 'spice,naga',
+            'is_active': 'on',
+            'product_ids': [str(self.product.id), str(p2.id)],
+        })
+        self.assertEqual(resp_create.status_code, 302)
+        pack = ComboPack.objects.get(slug='spice-test')
+        self.assertEqual(pack.jar_count, 2)
+
+        resp_home = self.client.get(reverse('store:index') + '?pack=spice-test')
+        self.assertEqual(resp_home.status_code, 200)
+        self.assertContains(resp_home, 'Spice Lovers Custom Pack')
+        self.assertContains(resp_home, 'orderDynamicComboPack')
+
+        resp_add = self.client.post(
+            reverse('store:cart_add_combo_pack', args=['spice-test']),
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_add.status_code, 200)
+        payload = resp_add.json()
+        self.assertTrue(payload['success'])
+        self.assertEqual(len(payload['content_ids']), 2)
+
     def test_out_of_stock_product_visible_on_homepage(self):
         # Product with 0 stock but is_in_stock=True (Visible) should be on homepage with Pre-Order
         self.product.is_in_stock = True

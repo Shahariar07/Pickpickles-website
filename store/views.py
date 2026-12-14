@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_exempt
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
-from .models import Product, Category, Order, OrderItem, Review, PromotionSetting
+from .models import Product, Category, Order, OrderItem, Review, PromotionSetting, ComboPack
 from .cart import Cart
 from .forms import CheckoutForm, ReviewForm
 
@@ -124,16 +124,6 @@ def index(request):
         )
         total_reviews_count = Review.objects.filter(is_approved=True).count()
 
-        dill_slugs = [
-            'classic-dill-pickles',
-            'classic-dill-hot',
-            'classic-dill-chips',
-            'classic-dill-sandwich-cut',
-        ]
-        dill_by_slug = {p.slug: p for p in all_products_list if p.slug in dill_slugs}
-        dill_pack_products = [dill_by_slug[s] for s in dill_slugs if s in dill_by_slug]
-        dill_pack_total = sum(float(p.price_bdt) for p in dill_pack_products) if len(dill_pack_products) == 4 else 0
-
         cached_data = {
             'best_seller': best_seller,
             'top_best_sellers': top_best_sellers,
@@ -143,8 +133,6 @@ def index(request):
             'categories': categories,
             'recent_reviews': recent_reviews,
             'total_reviews_count': total_reviews_count,
-            'dill_pack_products': dill_pack_products,
-            'dill_pack_total': dill_pack_total,
         }
         cache.set('pkp_home_catalog_v1', cached_data, 60)
 
@@ -154,19 +142,44 @@ def index(request):
         all_products = [p for p in all_products if p.category and p.category.slug == selected_cat]
 
     utm_content = (request.GET.get('utm_content') or '').lower()
-    if request.GET.get('pack') in ('0', 'all', 'none'):
-        if hasattr(request, 'session'):
-            request.session.pop('pkp_show_dill_pack', None)
-    elif (
-        request.GET.get('pack') == 'dill'
-        or request.GET.get('ad_id') == '120251066740470467'
-        or '3. images' in utm_content
-        or 'dill' in utm_content
-    ):
-        if hasattr(request, 'session'):
-            request.session['pkp_show_dill_pack'] = True
+    pack_param = (request.GET.get('pack') or '').strip().lower()
 
-    show_dill_pack = bool(hasattr(request, 'session') and request.session.get('pkp_show_dill_pack'))
+    # Dynamic Dashboard-managed Combo Packs (no hardcoded packs)
+    active_packs = list(ComboPack.objects.filter(is_active=True).prefetch_related('products'))
+    pack_by_slug = {cp.slug.lower(): cp for cp in active_packs}
+
+    matched_dynamic_pack = None
+    if pack_param in ('0', 'all', 'none'):
+        if hasattr(request, 'session'):
+            request.session.pop('pkp_active_pack_slug', None)
+    else:
+        if pack_param and pack_param in pack_by_slug:
+            matched_dynamic_pack = pack_by_slug[pack_param]
+        elif utm_content:
+            for cp in active_packs:
+                if cp.matches_utm(utm_content):
+                    matched_dynamic_pack = cp
+                    break
+
+        if matched_dynamic_pack and hasattr(request, 'session'):
+            request.session['pkp_active_pack_slug'] = matched_dynamic_pack.slug
+
+    active_combo_pack = None
+    session_pack_slug = (request.session.get('pkp_active_pack_slug') or '').lower() if hasattr(request, 'session') else ''
+    if session_pack_slug and session_pack_slug in pack_by_slug:
+        cand = pack_by_slug[session_pack_slug]
+        if cand.jar_count > 0:
+            active_combo_pack = cand
+
+    combo_packs_to_display = []
+    seen_pack_ids = set()
+    if active_combo_pack:
+        combo_packs_to_display.append(active_combo_pack)
+        seen_pack_ids.add(active_combo_pack.id)
+    for cp in active_packs:
+        if cp.show_for_all_visitors and cp.jar_count > 0 and cp.id not in seen_pack_ids:
+            combo_packs_to_display.append(cp)
+            seen_pack_ids.add(cp.id)
 
     context = {
         'best_seller': cached_data['best_seller'],
@@ -178,9 +191,8 @@ def index(request):
         'selected_cat': selected_cat,
         'recent_reviews': cached_data['recent_reviews'],
         'total_reviews_count': cached_data['total_reviews_count'],
-        'dill_pack_products': cached_data.get('dill_pack_products', []),
-        'dill_pack_total': cached_data.get('dill_pack_total', 0),
-        'show_dill_pack': show_dill_pack,
+        'active_combo_pack': active_combo_pack,
+        'combo_packs_to_display': combo_packs_to_display,
     }
     return render(request, 'store/index.html', context)
 
@@ -377,16 +389,10 @@ def cart_view(request):
 
 
 @require_POST
-@require_POST
-def cart_add_dill_pack(request):
-    """Add all 4 Dill Lover's Pack jars in one click and proceed straight to checkout."""
-    dill_slugs = [
-        'classic-dill-pickles',
-        'classic-dill-hot',
-        'classic-dill-chips',
-        'classic-dill-sandwich-cut',
-    ]
-    products = list(Product.objects.filter(slug__in=dill_slugs, is_in_stock=True))
+def cart_add_combo_pack(request, slug):
+    """Add all jars of a dashboard-created ComboPack in 1 click and proceed straight to checkout."""
+    pack = ComboPack.objects.filter(slug=slug, is_active=True).prefetch_related('products').first()
+    products = pack.active_products if pack else []
     if not products:
         if request.headers.get('x-requested-with') == 'XMLHttpRequest':
             return JsonResponse({'success': False, 'error': 'Pack currently unavailable.'}, status=400)
@@ -397,11 +403,11 @@ def cart_add_dill_pack(request):
     content_ids = []
     for prod in products:
         cart.add(product=prod, quantity=1, override_quantity=False)
-        total_val += float(prod.price_bdt)
+        total_val += float(prod.price_bdt or 0)
         content_ids.append(str(prod.catalog_id or f"JAR-{prod.id}"))
 
     import uuid as _uuid, time as _time
-    meta_atc_event_id = f"atc_dillpack_{int(_time.time())}_{_uuid.uuid4().hex[:8]}"
+    meta_atc_event_id = f"atc_pack_{pack.slug}_{int(_time.time())}_{_uuid.uuid4().hex[:8]}"
     try:
         from .meta_capi import send_meta_funnel_event_capi
         send_meta_funnel_event_capi(
@@ -409,7 +415,7 @@ def cart_add_dill_pack(request):
             'AddToCart',
             meta_atc_event_id,
             {
-                'content_name': "The Dill Lover's 4-Jar Pack",
+                'content_name': pack.name,
                 'content_ids': content_ids,
                 'content_type': 'product',
                 'value': round(total_val, 2),
@@ -426,6 +432,7 @@ def cart_add_dill_pack(request):
             'meta_event_id': meta_atc_event_id,
             'content_ids': content_ids,
             'value': round(total_val, 2),
+            'pack_name': pack.name,
             'redirect_url': reverse('store:checkout'),
         })
     return redirect('store:checkout')

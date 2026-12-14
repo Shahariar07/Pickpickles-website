@@ -864,6 +864,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (match && match[1]) {
                     const originalHTML = submitter.innerHTML;
+                    submitter.dataset.origHtml = originalHTML;
                     submitter.disabled = true;
                     submitter.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs"></i> <span>Redirecting...</span>';
                     await ajaxAddToCart(match[1], quantity, null);
@@ -888,6 +889,17 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
+});
+
+// Reset any spinning Order Now / Order Pack buttons when returning via browser Back button (bfcache)
+window.addEventListener('pageshow', function () {
+    document.querySelectorAll('button[data-orig-html]').forEach(function (btn) {
+        if (btn.dataset.origHtml) {
+            btn.disabled = false;
+            btn.innerHTML = btn.dataset.origHtml;
+            delete btn.dataset.origHtml;
+        }
+    });
 });
 
 // Global Coupon Code Management (Checkout View)

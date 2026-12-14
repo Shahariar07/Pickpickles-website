@@ -1,0 +1,283 @@
+{% extends 'dashboard/base_dashboard.html' %}
+
+{% block title %}Combo Packs (Ad Mix & Match Builder) | Pickpickles Admin{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-7xl mx-auto pb-12">
+
+    <!-- Header -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs">
+        <div>
+            <div class="flex items-center gap-2 text-xs font-bold text-gray-500 mb-1.5">
+                <a href="{% url 'dashboard:index' %}" class="hover:text-brand-700 transition flex items-center gap-1">
+                    <i class="fa-solid fa-gauge text-[11px]"></i>
+                    <span>Dashboard</span>
+                </a>
+                <span>/</span>
+                <span class="text-emerald-700 font-extrabold flex items-center gap-1">
+                    <i class="fa-solid fa-boxes-packing text-[11px] text-amber-500"></i>
+                    <span>Combo Packs</span>
+                </span>
+            </div>
+            <h1 class="font-display font-black text-xl sm:text-2xl text-gray-900 tracking-tight flex flex-wrap items-center gap-2.5">
+                <span>Mix &amp; Match Combo Packs (Ad Builder)</span>
+                <span class="text-xs px-2.5 py-0.5 rounded-full font-black bg-amber-100 text-amber-900 border border-amber-300">
+                    1-Click Checkout
+                </span>
+            </h1>
+            <p class="text-xs sm:text-sm text-gray-600 mt-1 max-w-3xl">
+                ড্যাশবোর্ড থেকেই যেকোনো জার Mix &amp; Match করে নতুন কম্বো প্যাক তৈরি করুন। প্রতিটি প্যাকের জন্য আলাদা <strong>Ad URL</strong> তৈরি হবে—কাস্টমার অ্যাডে ক্লিক করলেই প্রোডাক্টের উপরে এই অফার কার্ড দেখাবে!
+            </p>
+        </div>
+        {% if edit_pack %}
+        <a href="{% url 'dashboard:combo_packs' %}" class="px-4 py-2 rounded-xl text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 transition self-start md:self-auto">
+            + Create New Pack
+        </a>
+        {% endif %}
+    </div>
+
+    <!-- Create / Edit Pack Form -->
+    <form method="POST" class="bg-white rounded-3xl border border-gray-200 shadow-xs p-5 sm:p-6 space-y-5">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{% if edit_pack %}edit_pack{% else %}create_pack{% endif %}">
+        {% if edit_pack %}
+        <input type="hidden" name="pack_id" value="{{ edit_pack.id }}">
+        {% endif %}
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <h2 class="text-base font-black text-gray-900 flex items-center gap-2">
+                <i class="fa-solid fa-wand-magic-sparkles text-emerald-600"></i>
+                <span>{% if edit_pack %}Edit Combo Pack: {{ edit_pack.name }}{% else %}নতুন কম্বো প্যাক তৈরি করুন (Create New Pack){% endif %}</span>
+            </h2>
+            <div class="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                সিলেক্টেড: <span id="selectedJarCount">0</span> জার • মোট: ৳<span id="selectedPackTotal">0</span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <div>
+                <label class="block font-bold text-gray-700 mb-1">প্যাকের নাম (Pack Name) *</label>
+                <input type="text" name="name" id="packNameInput" required value="{{ edit_pack.name|default:'' }}"
+                    placeholder="e.g. Burger & Sandwich Lovers 4-Jar Pack"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none font-semibold">
+            </div>
+
+            <div>
+                <label class="block font-bold text-gray-700 mb-1">URL Code (Slug) *</label>
+                <input type="text" name="slug" id="packSlugInput" required value="{{ edit_pack.slug|default:'' }}"
+                    placeholder="e.g. burger, spice, exotic"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none font-mono font-semibold">
+                <p class="text-[10px] text-gray-500 mt-1">Ad URL হবে: <code>/?pack=&lt;slug&gt;#combo-packs</code></p>
+            </div>
+
+            <div>
+                <label class="block font-bold text-gray-700 mb-1">UTM Keywords (Optional)</label>
+                <input type="text" name="utm_keywords" value="{{ edit_pack.utm_keywords|default:'' }}"
+                    placeholder="e.g. burger, sandwich"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none">
+                <p class="text-[10px] text-gray-500 mt-1">অ্যাডের নামে এই শব্দ থাকলেই অটো শো করবে।</p>
+            </div>
+
+            <div>
+                <label class="block font-bold text-gray-700 mb-1">Left Badge</label>
+                <input type="text" name="badge_text" value="{{ edit_pack.badge_text|default:'🍔 4-Jar Combo' }}"
+                    placeholder="e.g. 🍔 4-Jar Combo"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-emerald-600 outline-none font-semibold">
+            </div>
+
+            <div>
+                <label class="block font-bold text-gray-700 mb-1">Promo Badge</label>
+                <input type="text" name="promo_badge_text" value="{% if edit_pack %}{{ edit_pack.promo_badge_text }}{% else %}🚚 FREE Delivery{% endif %}"
+                    placeholder="e.g. 🚚 FREE Delivery"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-emerald-600 outline-none font-semibold">
+            </div>
+
+            <div>
+                <label class="block font-bold text-gray-700 mb-1">Custom Subtitle (ফাঁকা রাখলে জারের নাম অটো আসবে)</label>
+                <input type="text" name="subtitle" value="{{ edit_pack.subtitle|default:'' }}"
+                    placeholder="e.g. Sandwich Cut • Dill Chips • Olives • Onions"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-emerald-600 outline-none">
+            </div>
+        </div>
+
+        <!-- Product Mix & Match Picker -->
+        <div class="space-y-2.5">
+            <label class="block text-xs font-black text-gray-800">
+                জার সিলেক্ট করুন (Mix &amp; Match — সাধারণত ৪টি জার সিলেক্ট করুন):
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                {% for prod in all_products %}
+                <label class="pack-jar-option cursor-pointer flex items-center gap-2.5 p-2.5 rounded-2xl border transition {% if prod.id in selected_ids %}border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-500/30{% else %}border-gray-200 hover:border-emerald-400 bg-white{% endif %}">
+                    <input type="checkbox" name="product_ids" value="{{ prod.id }}" data-price="{{ prod.price_bdt|floatformat:0 }}"
+                        {% if prod.id in selected_ids %}checked{% endif %}
+                        class="pack-jar-checkbox w-4 h-4 accent-emerald-600 rounded shrink-0">
+                    <img src="{{ prod.primary_image_url }}" alt="{{ prod.name }}" onerror="this.onerror=null;this.src='/static/images/pickle_default.png'"
+                        class="w-10 h-10 rounded-xl object-cover border border-gray-100 shrink-0">
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs font-bold text-gray-900 truncate" title="{{ prod.name }}">{{ prod.name }}</div>
+                        <div class="text-[11px] font-mono font-bold text-emerald-700">৳{{ prod.price_bdt|floatformat:0 }}</div>
+                    </div>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Toggles + Submit -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-gray-100">
+            <div class="flex flex-wrap items-center gap-4 text-xs font-bold text-gray-700">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name="is_active" {% if not edit_pack or edit_pack.is_active %}checked{% endif %} class="w-4 h-4 accent-emerald-600">
+                    <span>Active (চালু রাখুন)</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name="show_for_all_visitors" {% if edit_pack and edit_pack.show_for_all_visitors %}checked{% endif %} class="w-4 h-4 accent-amber-600">
+                    <span>সব ভিজিটরকে দেখান (অ্যাড লিংক ছাড়াও হোমপেজে দেখাবে)</span>
+                </label>
+            </div>
+
+            <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>{% if edit_pack %}Update Combo Pack{% else %}Save Combo Pack{% endif %}</span>
+            </button>
+        </div>
+    </form>
+
+    <!-- Existing Combo Packs List -->
+    <div class="bg-white rounded-3xl border border-gray-200 shadow-xs overflow-hidden">
+        <div class="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between">
+            <div>
+                <h2 class="text-base font-black text-gray-900">আপনার তৈরি করা কম্বো প্যাকগুলো ({{ packs|length }})</h2>
+                <p class="text-xs text-gray-500 mt-0.5">যেকোনো প্যাকের <strong>Copy Ad URL</strong> ক্লিক করে সরাসরি Meta Ads Manager-এর Website URL-এ বসিয়ে দিন।</p>
+            </div>
+        </div>
+
+        {% if packs %}
+        <div class="divide-y divide-gray-100">
+            {% for p in packs %}
+            <div class="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-gray-50/70 transition">
+                <div class="flex items-start gap-3.5 min-w-0">
+                    <div class="flex -space-x-2 shrink-0 pt-0.5">
+                        {% for jp in p.active_products|slice:":4" %}
+                        <img src="{{ jp.primary_image_url }}" alt="{{ jp.name }}" class="w-11 h-11 rounded-xl object-cover border-2 border-white shadow-xs">
+                        {% endfor %}
+                    </div>
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="font-black text-gray-900 text-sm">{{ p.name }}</h3>
+                            {% if p.is_active %}
+                            <span class="px-2 py-0.5 text-[10px] font-black rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">Active</span>
+                            {% else %}
+                            <span class="px-2 py-0.5 text-[10px] font-black rounded-full bg-gray-100 text-gray-600 border border-gray-200">Paused</span>
+                            {% endif %}
+                            {% if p.show_for_all_visitors %}
+                            <span class="px-2 py-0.5 text-[10px] font-black rounded-full bg-amber-100 text-amber-900 border border-amber-200">All Visitors</span>
+                            {% endif %}
+                        </div>
+                        <p class="text-xs text-gray-600">{{ p.display_subtitle }}</p>
+                        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span class="font-mono font-black text-emerald-700">{{ p.jar_count }} Jars • ৳{{ p.total_price|floatformat:0 }}</span>
+                            <span class="text-gray-400">•</span>
+                            <code class="px-2 py-0.5 rounded bg-gray-100 text-gray-800 text-[11px]">{{ site_origin }}/?pack={{ p.slug }}#combo-packs</code>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button type="button" onclick="copyPackAdUrl('{{ site_origin }}/?pack={{ p.slug }}#combo-packs', this)"
+                        class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                        <i class="fa-solid fa-copy"></i>
+                        <span>Copy Ad URL</span>
+                    </button>
+                    <a href="{% url 'store:index' %}?pack={{ p.slug }}#combo-packs" target="_blank"
+                        class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center gap-1.5 transition">
+                        <i class="fa-solid fa-eye"></i>
+                        <span>Preview</span>
+                    </a>
+                    <a href="{% url 'dashboard:combo_packs' %}?edit={{ p.id }}"
+                        class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition">
+                        Edit
+                    </a>
+                    <form method="POST" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="toggle_pack">
+                        <input type="hidden" name="pack_id" value="{{ p.id }}">
+                        <button type="submit" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition">
+                            {% if p.is_active %}Pause{% else %}Activate{% endif %}
+                        </button>
+                    </form>
+                    <form method="POST" class="inline" onsubmit="return confirm('এই কম্বো প্যাকটি ডিলিট করবেন?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_pack">
+                        <input type="hidden" name="pack_id" value="{{ p.id }}">
+                        <button type="submit" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
+                            Delete
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="p-10 text-center text-gray-500 text-xs">
+            এখনো কোনো ড্যাশবোর্ড কম্বো প্যাক তৈরি করা হয়নি। উপরের ফর্ম থেকে আপনার প্রথম Mix &amp; Match প্যাক তৈরি করুন!
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+
+<script>
+(function() {
+    function updatePackSummary() {
+        var count = 0;
+        var total = 0;
+        document.querySelectorAll('.pack-jar-checkbox').forEach(function(cb) {
+            var card = cb.closest('.pack-jar-option');
+            if (cb.checked) {
+                count += 1;
+                total += parseFloat(cb.getAttribute('data-price') || '0');
+                if (card) {
+                    card.classList.add('border-emerald-600', 'bg-emerald-50/70');
+                    card.classList.remove('border-gray-200', 'bg-white');
+                }
+            } else if (card) {
+                card.classList.remove('border-emerald-600', 'bg-emerald-50/70');
+                card.classList.add('border-gray-200', 'bg-white');
+            }
+        });
+        var cEl = document.getElementById('selectedJarCount');
+        var tEl = document.getElementById('selectedPackTotal');
+        if (cEl) cEl.textContent = count;
+        if (tEl) tEl.textContent = Math.round(total);
+    }
+
+    document.querySelectorAll('.pack-jar-checkbox').forEach(function(cb) {
+        cb.addEventListener('change', updatePackSummary);
+    });
+    updatePackSummary();
+
+    var nameInput = document.getElementById('packNameInput');
+    var slugInput = document.getElementById('packSlugInput');
+    if (nameInput && slugInput && !slugInput.value) {
+        nameInput.addEventListener('input', function() {
+            if (!slugInput.dataset.touched) {
+                slugInput.value = nameInput.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+            }
+        });
+        slugInput.addEventListener('input', function() { slugInput.dataset.touched = '1'; });
+    }
+
+    window.copyPackAdUrl = function(url, btn) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function() {
+                var orig = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+                setTimeout(function() { btn.innerHTML = orig; }, 1800);
+            });
+        } else {
+            prompt('Copy Ad URL:', url);
+        }
+    };
+})();
+</script>
+{% endblock %}

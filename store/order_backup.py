@@ -157,12 +157,36 @@ def _upload_to_gdrive(backup_path):
     if not rclone_bin:
         logger.warning("Order backup: rclone binary not found; skipping Google Drive upload.")
         return False
+
+    env = os.environ.copy()
+    real_home = None
+    try:
+        import pwd
+        real_home = pwd.getpwuid(os.getuid()).pw_dir
+        if real_home:
+            env['HOME'] = real_home
+    except Exception:
+        pass
+
+    config_candidates = [
+        getattr(settings, 'ORDER_BACKUP_RCLONE_CONFIG', '').strip(),
+        os.path.join(real_home, '.config', 'rclone', 'rclone.conf') if real_home else '',
+        '/home/www/.config/rclone/rclone.conf',
+    ]
+    rclone_cfg = next((c for c in config_candidates if c and os.path.isfile(c)), None)
+
+    cmd = [rclone_bin]
+    if rclone_cfg:
+        cmd.extend(['--config', rclone_cfg])
+    cmd.extend(['copy', str(backup_path), remote])
+
     try:
         res = subprocess.run(
-            [rclone_bin, 'copy', str(backup_path), remote],
+            cmd,
             capture_output=True,
             text=True,
             timeout=120,
+            env=env,
         )
         if res.returncode != 0:
             logger.error("Order backup rclone failed: %s", res.stderr.strip())
@@ -278,13 +302,23 @@ def trigger_instant_order_backup(order):
     snapshot = _snapshot_order(order)
 
     def _worker():
+        backup_path = None
         try:
             with _BACKUP_LOCK:
-                backup_path = _create_compressed_db_backup(snapshot['order_number'])
-                if backup_path:
-                    _rotate_local_backups(backup_path.parent)
-                _upload_to_gdrive(backup_path)
-                _send_order_backup_email(snapshot, backup_path)
+                try:
+                    backup_path = _create_compressed_db_backup(snapshot['order_number'])
+                    if backup_path:
+                        _rotate_local_backups(backup_path.parent)
+                except Exception as exc:
+                    logger.exception("Instant order DB dump failed: %s", exc)
+                try:
+                    _upload_to_gdrive(backup_path)
+                except Exception as exc:
+                    logger.exception("Instant order GDrive upload failed: %s", exc)
+                try:
+                    _send_order_backup_email(snapshot, backup_path)
+                except Exception as exc:
+                    logger.exception("Instant order email failed: %s", exc)
         except Exception as exc:
             logger.exception("Instant order backup background worker failed: %s", exc)
 

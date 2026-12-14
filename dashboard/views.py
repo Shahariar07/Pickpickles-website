@@ -4902,6 +4902,7 @@ def bulk_send_refill_sms(request):
     )
 
     if res.get('success'):
+        from django.db.models import F
         from django.db.models.functions import Coalesce
         now = timezone.now()
         target_ids = [o.id for o in target_orders]
@@ -6304,6 +6305,117 @@ def monthly_profit_report(request):
         'total_cost_per_jar': total_cost_per_jar,
     }
     return render(request, 'dashboard/monthly_profit.html', context)
+
+
+@user_passes_test(is_staff_user, login_url='dashboard:login')
+def combo_packs_manager(request):
+    """
+    Dashboard Manager for Mix & Match Ad Combo Packs (ComboPack).
+    Allows creating, editing, toggling, and deleting custom jar bundles with instant /?pack=<slug>#pickle-menu Ad URLs.
+    """
+    from store.models import ComboPack
+    from django.utils.text import slugify
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '')
+
+        if action in ('create_pack', 'edit_pack'):
+            if not can_user_edit(request.user):
+                messages.error(request, 'Permission Denied: কম্বো প্যাক তৈরি বা এডিট করার অনুমতি নেই।')
+                return redirect('dashboard:combo_packs')
+
+            name = (request.POST.get('name') or '').strip()
+            raw_slug = (request.POST.get('slug') or '').strip()
+            slug = slugify(raw_slug or name)[:80]
+            badge_text = (request.POST.get('badge_text') or '🎁 4-Jar Combo').strip()
+            promo_badge_text = (request.POST.get('promo_badge_text') or '').strip()
+            subtitle = (request.POST.get('subtitle') or '').strip()
+            utm_keywords = (request.POST.get('utm_keywords') or '').strip()
+            is_active = request.POST.get('is_active') in ('on', 'true', '1', True)
+            show_for_all = request.POST.get('show_for_all_visitors') in ('on', 'true', '1', True)
+            prod_ids = [int(pid) for pid in request.POST.getlist('product_ids') if str(pid).isdigit()]
+
+            if not name or not slug:
+                messages.error(request, 'প্যাকের নাম (Pack Name) দেওয়া বাধ্যতামূলক।')
+                return redirect('dashboard:combo_packs')
+            if not prod_ids:
+                messages.error(request, 'কমপক্ষে ১টি জার সিলেক্ট করুন।')
+                return redirect('dashboard:combo_packs')
+
+            if action == 'create_pack':
+                if ComboPack.objects.filter(slug=slug).exists():
+                    messages.error(request, f'URL slug "{slug}" আগে থেকেই আছে। অন্য একটি স্লাগ দিন।')
+                    return redirect('dashboard:combo_packs')
+                pack = ComboPack.objects.create(
+                    name=name,
+                    slug=slug,
+                    badge_text=badge_text,
+                    promo_badge_text=promo_badge_text,
+                    subtitle=subtitle,
+                    utm_keywords=utm_keywords,
+                    is_active=is_active,
+                    show_for_all_visitors=show_for_all,
+                )
+                pack.products.set(Product.objects.filter(id__in=prod_ids))
+                messages.success(request, f'🎉 "{pack.name}" তৈরি হয়েছে! Ad URL: /?pack={pack.slug}#pickle-menu')
+            else:
+                pack_id = request.POST.get('pack_id')
+                pack = get_object_or_404(ComboPack, id=pack_id)
+                if ComboPack.objects.filter(slug=slug).exclude(id=pack.id).exists():
+                    messages.error(request, f'URL slug "{slug}" অন্য প্যাকে ব্যবহৃত হচ্ছে।')
+                    return redirect('dashboard:combo_packs')
+                pack.name = name
+                pack.slug = slug
+                pack.badge_text = badge_text
+                pack.promo_badge_text = promo_badge_text
+                pack.subtitle = subtitle
+                pack.utm_keywords = utm_keywords
+                pack.is_active = is_active
+                pack.show_for_all_visitors = show_for_all
+                pack.save()
+                pack.products.set(Product.objects.filter(id__in=prod_ids))
+                messages.success(request, f'✅ "{pack.name}" আপডেট করা হয়েছে।')
+
+            return redirect('dashboard:combo_packs')
+
+        elif action == 'toggle_pack':
+            if not can_user_edit(request.user):
+                messages.error(request, 'Permission Denied.')
+                return redirect('dashboard:combo_packs')
+            pack = get_object_or_404(ComboPack, id=request.POST.get('pack_id'))
+            pack.is_active = not pack.is_active
+            pack.save(update_fields=['is_active'])
+            state_txt = 'Active' if pack.is_active else 'Paused'
+            messages.success(request, f'"{pack.name}" এখন {state_txt}।')
+            return redirect('dashboard:combo_packs')
+
+        elif action == 'delete_pack':
+            if not can_user_delete(request.user):
+                messages.error(request, 'Permission Denied: শুধুমাত্র Admin প্যাক ডিলিট করতে পারবেন।')
+                return redirect('dashboard:combo_packs')
+            pack = get_object_or_404(ComboPack, id=request.POST.get('pack_id'))
+            pname = pack.name
+            pack.delete()
+            messages.success(request, f'"{pname}" ডিলিট করা হয়েছে।')
+            return redirect('dashboard:combo_packs')
+
+    edit_pack = None
+    edit_id = request.GET.get('edit')
+    if edit_id and str(edit_id).isdigit():
+        edit_pack = ComboPack.objects.filter(id=int(edit_id)).prefetch_related('products').first()
+
+    packs = list(ComboPack.objects.all().prefetch_related('products'))
+    all_products = list(Product.objects.filter(is_in_stock=True).select_related('category').order_by('name'))
+    selected_ids = set(edit_pack.products.values_list('id', flat=True)) if edit_pack else set()
+    site_origin = f"{request.scheme}://{request.get_host()}"
+
+    return render(request, 'dashboard/combo_packs.html', {
+        'packs': packs,
+        'all_products': all_products,
+        'edit_pack': edit_pack,
+        'selected_ids': selected_ids,
+        'site_origin': site_origin,
+    })
 
 
 @user_passes_test(is_staff_user, login_url='dashboard:login')

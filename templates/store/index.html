@@ -557,81 +557,6 @@
     </div>
 
 
-    <!-- 1-Click Dill Lover's 4-Jar Pack Card (Shown for Dill Pack Ad / ?pack=dill visitors) -->
-    {% if show_dill_pack and dill_pack_products|length == 4 and not selected_cat %}
-    <div class="pkp-dill-pack">
-        <div class="pkp-dill-pack-left">
-            <div class="pkp-dill-pack-jars">
-                {% for dp in dill_pack_products %}
-                <div class="pkp-dill-pack-jar">
-                    <img src="{{ dp.primary_image_url }}" alt="{{ dp.name }}" width="56" height="56" loading="lazy" decoding="async">
-                </div>
-                {% endfor %}
-            </div>
-            <div class="pkp-dill-pack-info">
-                <div class="pkp-dill-pack-badges">
-                    <span class="pkp-dill-badge pkp-dill-badge-green">🥒 4-Jar Combo</span>
-                    <span class="pkp-dill-badge pkp-dill-badge-amber">🚚 FREE Delivery</span>
-                </div>
-                <h3 class="pkp-dill-pack-title font-display">The Dill Lover's 4-Jar Pack</h3>
-                <p class="pkp-dill-pack-sub">Classic Dill • Naga Hot • Dill Chips • Sandwich Cut • Dhaka 5–7 Days</p>
-            </div>
-        </div>
-        <div class="pkp-dill-pack-right">
-            <div class="pkp-dill-pack-price-wrap">
-                <span class="pkp-dill-pack-price-label">4 Jars • COD</span>
-                <div>
-                    <span class="pkp-dill-pack-price font-display">৳{{ dill_pack_total|floatformat:0 }}</span>
-                    <span class="pkp-dill-pack-free">+ ৳0 Delivery</span>
-                </div>
-            </div>
-            <button type="button" id="orderDillPackBtn" onclick="orderDillLoversPack(this)" class="pkp-dill-pack-btn">
-                <span>Order Pack</span>
-                <i class="fa-solid fa-arrow-right"></i>
-            </button>
-        </div>
-    </div>
-    <script>
-        function orderDillLoversPack(btn) {
-            if (!btn || btn.disabled) return;
-            btn.disabled = true;
-            const origHtml = btn.innerHTML;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Adding 4 Jars...</span>';
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
-                document.querySelector('#globalCsrfContainer input[name="csrfmiddlewaretoken"]')?.value || '';
-            fetch("{% url 'store:cart_add_dill_pack' %}", {
-                method: 'POST',
-                headers: {
-                    'X-CSRFToken': csrfToken,
-                    'X-Requested-With': 'XMLHttpRequest'
-                }
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (data && data.success) {
-                    if (typeof fbq === 'function') {
-                        fbq('track', 'AddToCart', {
-                            content_name: "The Dill Lover's 4-Jar Pack",
-                            content_ids: data.content_ids || [],
-                            content_type: 'product',
-                            value: data.value || 1800,
-                            currency: 'BDT'
-                        }, data.meta_event_id ? { eventID: String(data.meta_event_id) } : undefined);
-                    }
-                    window.location.href = data.redirect_url || "{% url 'store:checkout' %}";
-                } else {
-                    btn.disabled = false;
-                    btn.innerHTML = origHtml;
-                }
-            })
-            .catch(function() {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
-            });
-        }
-    </script>
-    {% endif %}
-
     <!-- Category Filter Tabs: Horizontal swipeable chips on mobile, centered row on desktop -->
     <div class="relative mb-6 sm:mb-8 -mx-3 sm:mx-0">
         <div id="categoryPillsContainer"
@@ -775,94 +700,387 @@
     </div>
 </section>
 
-<!-- American Pickles Benefits & Highlights -->
-<section
-    class="py-10 sm:py-14 bg-gradient-to-b from-slate-50 to-emerald-50/40 px-3 sm:px-6 lg:px-8 border-y border-slate-200">
-    <div class="max-w-6xl mx-auto">
-        <div class="text-center max-w-2xl mx-auto mb-6 sm:mb-10">
-            <span
-                class="text-[11px] sm:text-xs font-black uppercase tracking-widest text-emerald-900 bg-emerald-100 border border-emerald-300 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full inline-block">
-                Why You'll Love American Pickles 🥒
+<!-- Dedicated Mobile-Optimized Combo Packs Block (Managed from Dashboard) -->
+{% if combo_packs_to_display and not selected_cat %}
+<style>
+    .pkp-combo-section {
+        padding: 2.75rem 0.9rem 3.25rem 0.9rem;
+        background: linear-gradient(180deg, #f2f9f5 0%, #ffffff 55%, #fffbeb 100%);
+        border-top: 1px solid #d1fae5;
+        border-bottom: 1px solid #fde68a;
+        scroll-margin-top: 5rem;
+    }
+    .pkp-combo-wrap {
+        max-width: 72rem;
+        margin: 0 auto;
+    }
+    .pkp-combo-head {
+        text-align: center;
+        max-width: 36rem;
+        margin: 0 auto 1.75rem auto;
+    }
+    .pkp-combo-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #065f46;
+        background: #d1fae5;
+        border: 1px solid #6ee7b7;
+        padding: 0.3rem 0.9rem;
+        border-radius: 9999px;
+    }
+    .pkp-combo-h2 {
+        margin: 0.65rem 0 0.35rem 0;
+        font-size: 1.55rem;
+        line-height: 1.2;
+        font-weight: 900;
+        color: #092d18;
+    }
+    .pkp-combo-lead {
+        margin: 0;
+        font-size: 0.82rem;
+        color: #475569;
+        font-weight: 500;
+    }
+    .pkp-combo-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+    }
+    .pkp-combo-grid.is-single {
+        max-width: 44rem;
+        margin: 0 auto;
+    }
+    .pkp-combo-card {
+        background: #ffffff;
+        border-radius: 1.5rem;
+        border: 1.5px solid #d1fae5;
+        border-top: 4px solid #092d18;
+        box-shadow: 0 12px 30px -14px rgba(9, 45, 24, 0.16);
+        padding: 1.15rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 1rem;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .pkp-combo-card:hover {
+        transform: translateY(-2px);
+        border-color: #10b981;
+        border-top-color: #065f46;
+        box-shadow: 0 18px 38px -14px rgba(6, 78, 59, 0.22);
+    }
+    .pkp-combo-card.is-featured {
+        border: 2px solid #059669;
+        border-top: 4px solid #059669;
+        box-shadow: 0 16px 38px -14px rgba(5, 150, 105, 0.24);
+    }
+    .pkp-combo-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+    .pkp-combo-badges {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+    }
+    .pkp-combo-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.24rem 0.7rem;
+        border-radius: 9999px;
+        font-size: 0.7rem;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+    .pkp-combo-badge-green {
+        background: #dcfce7;
+        color: #092d18;
+        border: 1px solid #86efac;
+    }
+    .pkp-combo-badge-amber {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fbbf24;
+    }
+    .pkp-combo-meta {
+        font-size: 0.7rem;
+        font-weight: 800;
+        color: #065f46;
+        background: #f0fdf4;
+        padding: 0.2rem 0.55rem;
+        border-radius: 9999px;
+    }
+    .pkp-combo-title {
+        margin: 0.5rem 0 0.2rem 0;
+        font-size: 1.18rem;
+        line-height: 1.25;
+        font-weight: 900;
+        color: #092d18;
+    }
+    .pkp-combo-sub {
+        margin: 0;
+        font-size: 0.78rem;
+        line-height: 1.45;
+        color: #475569;
+        font-weight: 500;
+    }
+    .pkp-combo-jars {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.5rem;
+        margin-top: 0.8rem;
+    }
+    .pkp-combo-jar {
+        background: #faf9f5;
+        border: 1px solid #e7e5e0;
+        border-radius: 0.9rem;
+        padding: 0.32rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+    }
+    .pkp-combo-jar img {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        object-fit: cover;
+        border-radius: 0.65rem;
+        display: block;
+    }
+    .pkp-combo-jar-name {
+        margin-top: 0.35rem;
+        font-size: 0.64rem;
+        line-height: 1.2;
+        font-weight: 700;
+        color: #0f291a;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .pkp-combo-footer {
+        padding-top: 0.9rem;
+        border-top: 1px dashed #a7f3d0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    .pkp-combo-price-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+    .pkp-combo-price-lbl {
+        font-size: 0.68rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+    }
+    .pkp-combo-price-group {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+    .pkp-combo-price {
+        font-size: 1.6rem;
+        line-height: 1;
+        font-weight: 900;
+        color: #064e3b;
+    }
+    .pkp-combo-free {
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #065f46;
+        background: #d1fae5;
+        border: 1px solid #6ee7b7;
+        padding: 0.18rem 0.55rem;
+        border-radius: 9999px;
+    }
+    .pkp-combo-btn {
+        width: 100%;
+        min-height: 48px;
+        padding: 0.78rem 1.45rem;
+        border: none;
+        border-radius: 0.95rem;
+        background: linear-gradient(135deg, #092d18 0%, #065f46 100%);
+        color: #ffffff;
+        font-size: 0.9rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        cursor: pointer;
+        box-shadow: 0 8px 18px -6px rgba(9, 45, 24, 0.45);
+        transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .pkp-combo-btn i {
+        color: #fbbf24;
+    }
+    .pkp-combo-btn:hover {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
+    }
+    .pkp-combo-btn:active {
+        transform: scale(0.98);
+    }
+    @media (min-width: 640px) {
+        .pkp-combo-section { padding: 3.5rem 1.5rem; }
+        .pkp-combo-h2 { font-size: 1.95rem; }
+        .pkp-combo-card { padding: 1.5rem; }
+        .pkp-combo-title { font-size: 1.32rem; }
+        .pkp-combo-jars { gap: 0.65rem; }
+        .pkp-combo-jar { padding: 0.4rem; }
+        .pkp-combo-jar-name { font-size: 0.72rem; }
+        .pkp-combo-footer {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .pkp-combo-price-row {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.25rem;
+        }
+        .pkp-combo-btn {
+            width: auto;
+            padding: 0.82rem 1.65rem;
+        }
+    }
+    @media (min-width: 900px) {
+        .pkp-combo-grid.is-multi {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.5rem;
+        }
+    }
+</style>
+
+<section id="combo-packs" class="pkp-combo-section">
+    <div class="pkp-combo-wrap">
+        <div class="pkp-combo-head">
+            <span class="pkp-combo-eyebrow">
+                <i class="fa-solid fa-boxes-packing"></i>
+                <span>Curated Combo Packs</span>
             </span>
-            <h2 class="font-display font-black text-xl sm:text-3xl lg:text-4xl text-slate-950 mt-2.5 sm:mt-3">
-                The Unique Benefits of Artisanal Vinegar Pickles
-            </h2>
-            <p class="text-xs sm:text-sm text-slate-600 font-medium mt-1.5 sm:mt-2">
-                Crafted in small batches with hand-selected crisp local veggies, pure vinegar brine, and aromatic whole
-                spices — made for serious crunch and unbeatable flavor!
-            </p>
+            <h2 class="pkp-combo-h2 font-display">1-Click Mix &amp; Match Packs</h2>
+            <p class="pkp-combo-lead">Handpicked jar combos ready to order in one tap — zero heavy oil, maximum crunch!</p>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-            <!-- Benefit 1: Ultra Crunch -->
-            <div
-                class="bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-xs hover:shadow-md hover:border-emerald-500 transition-all group flex flex-col">
-                <div
-                    class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-base sm:text-xl mb-2.5 sm:mb-4 group-hover:scale-110 transition-transform shrink-0">
-                    <i class="fa-solid fa-bolt"></i>
-                </div>
-                <h3
-                    class="font-display font-black text-xs sm:text-base lg:text-lg text-slate-900 mb-1 sm:mb-2 leading-tight">
-                    Signature Crisp Snap
-                </h3>
-                <p class="text-[11px] sm:text-xs lg:text-sm text-slate-600 leading-snug sm:leading-relaxed">
-                    Cold-brined crisp local cucumbers retain their fresh, loud audible crunch in every single bite
-                    without ever going soggy.
-                </p>
-            </div>
+        <div class="pkp-combo-grid {% if combo_packs_to_display|length > 1 %}is-multi{% else %}is-single{% endif %}">
+            {% for pack in combo_packs_to_display %}
+            <div id="combo-pack-{{ pack.slug }}" class="pkp-combo-card {% if active_combo_pack and active_combo_pack.id == pack.id %}is-featured{% endif %}">
+                <div>
+                    <div class="pkp-combo-top">
+                        <div class="pkp-combo-badges">
+                            {% if pack.badge_text %}
+                            <span class="pkp-combo-badge pkp-combo-badge-green">{{ pack.badge_text }}</span>
+                            {% endif %}
+                            {% if pack.promo_badge_text %}
+                            <span class="pkp-combo-badge pkp-combo-badge-amber">{{ pack.promo_badge_text }}</span>
+                            {% endif %}
+                        </div>
+                        <span class="pkp-combo-meta">{{ pack.jar_count }} Jars · COD</span>
+                    </div>
 
-            <!-- Benefit 2: 100% Oil-Free -->
-            <div
-                class="bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-xs hover:shadow-md hover:border-emerald-500 transition-all group flex flex-col">
-                <div
-                    class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-teal-100 text-teal-800 flex items-center justify-center text-base sm:text-xl mb-2.5 sm:mb-4 group-hover:scale-110 transition-transform shrink-0">
-                    <i class="fa-solid fa-droplet-slash"></i>
-                </div>
-                <h3
-                    class="font-display font-black text-xs sm:text-base lg:text-lg text-slate-900 mb-1 sm:mb-2 leading-tight">
-                    100% Oil-Free & Light
-                </h3>
-                <p class="text-[11px] sm:text-xs lg:text-sm text-slate-600 leading-snug sm:leading-relaxed">
-                    Zero heavy oils. Brined naturally in pure cane vinegar, mineral salt, and whole aromatic spices.
-                </p>
-            </div>
+                    <h3 class="pkp-combo-title font-display">{{ pack.name }}</h3>
+                    <p class="pkp-combo-sub">{{ pack.display_subtitle }}</p>
 
-            <!-- Benefit 3: Perfect Food Pairing -->
-            <div
-                class="bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-xs hover:shadow-md hover:border-emerald-500 transition-all group flex flex-col">
-                <div
-                    class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center text-base sm:text-xl mb-2.5 sm:mb-4 group-hover:scale-110 transition-transform shrink-0">
-                    <i class="fa-solid fa-burger"></i>
+                    <div class="pkp-combo-jars">
+                        {% for cp_prod in pack.active_products|slice:":4" %}
+                        <div class="pkp-combo-jar">
+                            <img src="{{ cp_prod.primary_image_url }}" alt="{{ cp_prod.name }}" width="96" height="96" loading="lazy" decoding="async">
+                            <span class="pkp-combo-jar-name">{{ cp_prod.name }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
                 </div>
-                <h3
-                    class="font-display font-black text-xs sm:text-base lg:text-lg text-slate-900 mb-1 sm:mb-2 leading-tight">
-                    Palate Cleanser & Booster
-                </h3>
-                <p class="text-[11px] sm:text-xs lg:text-sm text-slate-600 leading-snug sm:leading-relaxed">
-                    Pairs deliciously with Smash Burgers, Fried Chicken, Shawarmas, Tehari, Biryani, Bhuna Khichuri,
-                    Kebabs & Rice!
-                </p>
-            </div>
 
-            <!-- Benefit 4: Low Calorie & Guilt-Free -->
-            <div
-                class="bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-xs hover:shadow-md hover:border-emerald-500 transition-all group flex flex-col">
-                <div
-                    class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-lime-100 text-lime-800 flex items-center justify-center text-base sm:text-xl mb-2.5 sm:mb-4 group-hover:scale-110 transition-transform shrink-0">
-                    <i class="fa-solid fa-heart-pulse"></i>
+                <div class="pkp-combo-footer">
+                    <div class="pkp-combo-price-row">
+                        <span class="pkp-combo-price-lbl">Pack Total</span>
+                        <div class="pkp-combo-price-group">
+                            <span class="pkp-combo-price font-display">৳{{ pack.total_price|floatformat:0 }}</span>
+                            {% if pack.jar_count == 4 %}
+                            <span class="pkp-combo-free">+ ৳0 Delivery</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <button type="button"
+                        onclick="orderDynamicComboPack(this, '{% url 'store:cart_add_combo_pack' pack.slug %}', '{{ pack.name|escapejs }}', {{ pack.jar_count }}, {{ pack.total_price|floatformat:0 }})"
+                        class="pkp-combo-btn">
+                        <span>Order Pack</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
                 </div>
-                <h3
-                    class="font-display font-black text-xs sm:text-base lg:text-lg text-slate-900 mb-1 sm:mb-2 leading-tight">
-                    Fresh & Guilt-Free Snacking
-                </h3>
-                <p class="text-[11px] sm:text-xs lg:text-sm text-slate-600 leading-snug sm:leading-relaxed">
-                    Naturally low calorie, refreshing, and packed with aromatic spices that aid digestion and elevate
-                    your meals.
-                </p>
             </div>
+            {% endfor %}
         </div>
     </div>
 </section>
+<script>
+    function orderDynamicComboPack(btn, addUrl, packName, jarCount, packTotal) {
+        if (!btn || btn.disabled) return;
+        btn.disabled = true;
+        var origHtml = btn.innerHTML;
+        btn.dataset.origHtml = origHtml;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Adding ' + jarCount + ' Jars...</span>';
+        var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+            document.querySelector('#globalCsrfContainer input[name="csrfmiddlewaretoken"]')?.value || '';
+        fetch(addUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data && data.success) {
+                if (typeof fbq === 'function') {
+                    fbq('track', 'AddToCart', {
+                        content_name: data.pack_name || packName,
+                        content_ids: data.content_ids || [],
+                        content_type: 'product',
+                        value: data.value || packTotal,
+                        currency: 'BDT'
+                    }, data.meta_event_id ? { eventID: String(data.meta_event_id) } : undefined);
+                }
+                window.location.href = data.redirect_url || "{% url 'store:checkout' %}";
+            } else {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                delete btn.dataset.origHtml;
+            }
+        })
+        .catch(function() {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+            delete btn.dataset.origHtml;
+        });
+    }
+
+    window.addEventListener('pageshow', function() {
+        document.querySelectorAll('.pkp-combo-btn[data-orig-html]').forEach(function(btn) {
+            btn.disabled = false;
+            btn.innerHTML = btn.dataset.origHtml;
+            delete btn.dataset.origHtml;
+        });
+    });
+</script>
+{% endif %}
 
 <!-- Customer Reviews Section -->
 <section id="customer-reviews" class="py-10 sm:py-14 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto scroll-mt-20">

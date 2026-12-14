@@ -2178,3 +2178,73 @@ class Review(models.Model):
         return f"{self.reviewer_name}{prod} ({self.rating}★)"
 
 
+class ComboPack(models.Model):
+    """
+    Dashboard-managed Mix & Match Combo / Ad Pack.
+    Shown as a 1-click offer card right above the products when visitors arrive via
+    /?pack=<slug>#pickle-menu or matching utm_content keywords (or for all visitors if enabled).
+    """
+    name = models.CharField(max_length=150, help_text="e.g. Burger & Sandwich Lovers 4-Jar Pack")
+    slug = models.SlugField(unique=True, max_length=80, help_text="URL code for ?pack=<slug> (e.g. burger, dill, spice)")
+    badge_text = models.CharField(max_length=60, default="🎁 4-Jar Combo", help_text="Left pill badge (e.g. 🍔 4-Jar Combo)")
+    promo_badge_text = models.CharField(max_length=60, default="🚚 FREE Delivery", blank=True, help_text="Right accent badge (e.g. 🚚 FREE Delivery)")
+    subtitle = models.CharField(max_length=255, blank=True, default="", help_text="Optional custom subtitle; auto-generated from jar names if left blank")
+    products = models.ManyToManyField(Product, related_name='combo_packs', blank=True)
+    utm_keywords = models.CharField(max_length=200, blank=True, default="", help_text="Optional comma-separated utm_content keywords (e.g. burger, sandwich)")
+    is_active = models.BooleanField(default=True, db_index=True)
+    show_for_all_visitors = models.BooleanField(default=False, help_text="If checked, shows on homepage for all visitors even without ?pack= link")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)[:80]
+        else:
+            self.slug = slugify(self.slug)[:80]
+        super().save(*args, **kwargs)
+        try:
+            from django.core.cache import cache
+            cache.delete("pkp_home_catalog_v1")
+        except Exception:
+            pass
+
+    @property
+    def active_products(self):
+        return list(self.products.filter(is_in_stock=True).order_by('name'))
+
+    @property
+    def total_price(self):
+        return sum(float(p.price_bdt or 0) for p in self.active_products)
+
+    @property
+    def jar_count(self):
+        return len(self.active_products)
+
+    @property
+    def display_subtitle(self):
+        if self.subtitle and self.subtitle.strip():
+            return self.subtitle.strip()
+        names = [p.name for p in self.active_products]
+        return " • ".join(names)
+
+    def matches_utm(self, utm_content):
+        if not utm_content:
+            return False
+        low = utm_content.lower()
+        if self.slug and self.slug.lower() in low:
+            return True
+        if self.utm_keywords:
+            for kw in self.utm_keywords.split(','):
+                kw = kw.strip().lower()
+                if kw and kw in low:
+                    return True
+        return False
+
+    def __str__(self):
+        return f"{self.name} (?pack={self.slug})"
+
+
+
