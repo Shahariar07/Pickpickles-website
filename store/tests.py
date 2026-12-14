@@ -411,6 +411,48 @@ class CartTests(TestCase):
         self.assertTrue(payload['success'])
         self.assertEqual(len(payload['content_ids']), 2)
 
+    def test_stock_out_vs_preorder_setting_blocks_or_allows_orders(self):
+        from django.contrib.auth.models import User
+        from django.core.cache import cache
+        admin_user = User.objects.create_superuser('so_admin', 'so@test.com', 'pass123')
+        self.client.force_login(admin_user)
+
+        self.product.stock_count = 0
+        self.product.is_in_stock = True
+        self.product.allow_preorder = False
+        self.product.save()
+        cache.delete('pkp_home_catalog_v1')
+
+        # 1. Stock Out mode: homepage shows Stock Out, cart_add is blocked (400)
+        resp_home = self.client.get(reverse('store:index'))
+        self.assertContains(resp_home, 'Stock Out')
+        resp_add_blocked = self.client.post(
+            reverse('store:cart_add', args=[self.product.id]),
+            {'quantity': 1},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_add_blocked.status_code, 400)
+        self.assertFalse(resp_add_blocked.json()['success'])
+
+        # 2. Toggle via dashboard -> Pre-Order mode: cart_add succeeds!
+        resp_toggle = self.client.post(reverse('dashboard:stock_manager'), {
+            'action': 'toggle_preorder',
+            'product_id': self.product.id,
+        })
+        self.assertEqual(resp_toggle.status_code, 302)
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.allow_preorder)
+
+        resp_home2 = self.client.get(reverse('store:index'))
+        self.assertContains(resp_home2, 'Pre-Order')
+        resp_add_ok = self.client.post(
+            reverse('store:cart_add', args=[self.product.id]),
+            {'quantity': 1},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(resp_add_ok.status_code, 200)
+        self.assertTrue(resp_add_ok.json()['success'])
+
     def test_out_of_stock_product_visible_on_homepage(self):
         # Product with 0 stock but is_in_stock=True (Visible) should be on homepage with Pre-Order
         self.product.is_in_stock = True

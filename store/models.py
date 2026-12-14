@@ -86,6 +86,7 @@ class Product(models.Model):
     
     is_featured = models.BooleanField(default=False, db_index=True)
     is_in_stock = models.BooleanField(default=True, db_index=True)
+    allow_preorder = models.BooleanField(default=True, db_index=True, help_text="When stock is 0: True = Pre-Order (orderable), False = Stock Out (order blocked)")
     show_stock_count = models.BooleanField(default=False, help_text="Show remaining jar count publicly on the homepage & product page.")
     custom_badge = models.CharField(max_length=80, blank=True, default='', help_text="Promotional or urgency badge (e.g. '🥭 Final Season Batch!', '🔥 Limited Stock!')")
     stock_count = models.PositiveIntegerField(default=50, db_index=True)
@@ -198,8 +199,17 @@ class Product(models.Model):
 
     @property
     def is_preorder(self):
-        """Always False as user requested standard direct Add to Bag with no pre-order distinction."""
-        return False
+        """True when visible product has 0 stock and Pre-Order is enabled."""
+        return bool(self.is_in_stock and self.stock_count <= 0 and self.allow_preorder)
+
+    @property
+    def is_preorder_mode(self):
+        return bool(self.is_in_stock and self.stock_count <= 0 and self.allow_preorder)
+
+    @property
+    def is_stock_out_blocked(self):
+        """True when product is hidden OR has 0 stock with Stock Out mode enabled (allow_preorder=False)."""
+        return bool((not self.is_in_stock) or (self.stock_count <= 0 and not self.allow_preorder))
 
     @property
     def total_sold(self):

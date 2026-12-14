@@ -2568,6 +2568,7 @@ def stock_manager(request):
                 product.is_in_stock = request.POST.get('is_in_stock') in ['on', 'true', '1', True]
                 product.is_featured = request.POST.get('is_featured') in ['on', 'true', '1', True]
                 product.show_stock_count = request.POST.get('show_stock_count') in ['on', 'true', '1', True]
+                product.allow_preorder = request.POST.get('allow_preorder') in ['on', 'true', '1', True]
                 custom_badge_val = request.POST.get('custom_badge')
                 if custom_badge_val is not None:
                     product.custom_badge = custom_badge_val.strip()
@@ -2727,6 +2728,36 @@ def stock_manager(request):
             product.is_in_stock = not product.is_in_stock
             product.save()
             messages.success(request, f'Updated stock availability for "{product.name}".')
+            return redirect('dashboard:stock_manager')
+
+        # 4a. TOGGLE 0-STOCK MODE (PRE-ORDER vs STOCK OUT) FOR SINGLE PRODUCT
+        elif action == 'toggle_preorder':
+            if not can_user_edit(request.user):
+                messages.error(request, 'Permission Denied: স্টক সেটিংস পরিবর্তনের অনুমতি নেই।')
+                return redirect('dashboard:stock_manager')
+            product = get_object_or_404(Product, id=product_id)
+            product.allow_preorder = not product.allow_preorder
+            product.save(update_fields=['allow_preorder'])
+            from django.core.cache import cache
+            cache.delete("pkp_home_catalog_v1")
+            mode_label = 'Pre-Order (স্টক ০ হলেও অর্ডার করা যাবে)' if product.allow_preorder else 'Stock Out (স্টক ০ হলে অর্ডার বন্ধ)'
+            messages.success(request, f'"{product.name}" এখন {mode_label}।')
+            return redirect('dashboard:stock_manager')
+
+        # 4aa. BULK SET 0-STOCK MODE FOR ALL PRODUCTS (PRE-ORDER vs STOCK OUT)
+        elif action == 'bulk_set_preorder_mode':
+            if not can_user_edit(request.user):
+                messages.error(request, 'Permission Denied: স্টক সেটিংস পরিবর্তনের অনুমতি নেই।')
+                return redirect('dashboard:stock_manager')
+            target_mode = (request.POST.get('preorder_mode') or '').strip().lower()
+            allow_val = (target_mode == 'preorder')
+            Product.objects.all().update(allow_preorder=allow_val)
+            from django.core.cache import cache
+            cache.delete("pkp_home_catalog_v1")
+            if allow_val:
+                messages.success(request, '✅ সব প্রোডাক্টের জন্য 0-Stock মোড "Pre-Order (অর্ডার চালু)" সেট করা হয়েছে।')
+            else:
+                messages.success(request, '🚫 সব প্রোডাক্টের জন্য 0-Stock মোড "Stock Out (অর্ডার বন্ধ)" সেট করা হয়েছে।')
             return redirect('dashboard:stock_manager')
 
         # 4b. TOGGLE SHOW REMAINING JAR COUNT ON STOREFRONT

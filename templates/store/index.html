@@ -593,7 +593,11 @@
                     
                     <!-- Top Left Badges -->
                     <div class="absolute top-1.5 left-1.5 z-10 pointer-events-none flex flex-col gap-1 max-w-[82%]">
-                        {% if not product.is_in_stock or product.stock_count <= 0 %}
+                        {% if product.is_stock_out_blocked %}
+                        <span class="inline-flex items-center gap-1 bg-rose-600 text-white font-black text-[8.5px] sm:text-[9.5px] px-2 py-0.5 rounded-md shadow-xs">
+                            <i class="fa-solid fa-ban text-[7.5px]"></i> Stock Out
+                        </span>
+                        {% elif product.is_preorder_mode %}
                         <span class="inline-flex items-center gap-1 bg-amber-500 text-slate-950 font-black text-[8.5px] sm:text-[9.5px] px-2 py-0.5 rounded-md shadow-xs">
                             <i class="fa-solid fa-clock text-[7.5px]"></i> Pre-Order
                         </span>
@@ -672,12 +676,21 @@
                     {% endif %}
                 </div>
 
+                {% if product.is_stock_out_blocked %}
+                <button type="button" disabled
+                    class="bg-slate-200 text-slate-500 text-[11px] font-black px-2.5 sm:px-3 py-1.5 rounded-xl flex items-center gap-1 cursor-not-allowed shrink-0"
+                    aria-label="{{ product.name }} is out of stock">
+                    <i class="fa-solid fa-ban text-[9.5px]"></i>
+                    <span>Stock Out</span>
+                </button>
+                {% else %}
                 <button type="button" onclick="quickAddToCart({{ product.id }}, 1, this)"
                     class="bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white text-xs font-black px-2.5 sm:px-3 py-1.5 rounded-xl transition flex items-center gap-1 shadow-2xs cursor-pointer shrink-0"
                     aria-label="Add {{ product.name }} to bag">
                     <i class="fa-solid fa-plus text-[9.5px]"></i>
-                    <span>Add</span>
+                    <span>{% if product.is_preorder_mode %}Pre-Order{% else %}Add{% endif %}</span>
                 </button>
+                {% endif %}
             </div>
         </div>
         {% empty %}

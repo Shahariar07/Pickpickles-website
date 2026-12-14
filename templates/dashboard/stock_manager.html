@@ -331,6 +331,36 @@
             </a>
         </div>
 
+        {% if can_edit %}
+        <!-- Global 0-Stock Behavior Switch: Pre-Order vs Stock Out -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-[11px]">
+            <div class="flex items-center gap-1.5 font-bold text-gray-600">
+                <i class="fa-solid fa-sliders text-amber-600"></i>
+                <span>স্টক ০ হলে কী দেখাবে (Global Setting):</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <form method="POST" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="bulk_set_preorder_mode">
+                    <input type="hidden" name="preorder_mode" value="preorder">
+                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-black transition cursor-pointer inline-flex items-center gap-1">
+                        <i class="fa-solid fa-clock text-[10px]"></i>
+                        <span>All → Pre-Order (অর্ডার চালু)</span>
+                    </button>
+                </form>
+                <form method="POST" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="bulk_set_preorder_mode">
+                    <input type="hidden" name="preorder_mode" value="stock_out">
+                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 font-black transition cursor-pointer inline-flex items-center gap-1">
+                        <i class="fa-solid fa-ban text-[10px]"></i>
+                        <span>All → Stock Out (অর্ডার বন্ধ)</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
     </div>
 
     <!-- ========================================================================= -->
@@ -471,6 +501,7 @@
                         isInStock: {{ product.is_in_stock|yesno:'true,false' }},
                         isFeatured: {{ product.is_featured|yesno:'true,false' }},
                         showStockCount: {{ product.show_stock_count|yesno:'true,false' }},
+                        allowPreorder: {{ product.allow_preorder|yesno:'true,false' }},
                         imageUrl: '{{ product.image_url|escapejs }}',
                         primaryImageUrl: '{{ product.primary_image_url|escapejs }}',
                         ingredients: '{{ product.ingredients|escapejs }}',
@@ -483,6 +514,17 @@
                     <i class="fa-solid fa-pen-to-square text-[10px]"></i>
                     <span>Edit</span>
                 </button>
+
+                <form method="POST" class="inline shrink-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="toggle_preorder">
+                    <input type="hidden" name="product_id" value="{{ product.id }}">
+                    <button type="submit" title="{% if product.allow_preorder %}0-Stock Mode: Pre-Order (Click to switch to Stock Out){% else %}0-Stock Mode: Stock Out (Click to switch to Pre-Order){% endif %}"
+                        class="h-7 px-2 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center gap-1 {% if product.allow_preorder %}bg-amber-100 text-amber-900 border border-amber-300{% else %}bg-rose-100 text-rose-800 border border-rose-300{% endif %}">
+                        <i class="fa-solid {% if product.allow_preorder %}fa-clock{% else %}fa-ban{% endif %} text-[9px]"></i>
+                        <span>{% if product.allow_preorder %}Pre-Order{% else %}Stock Out{% endif %}</span>
+                    </button>
+                </form>
 
                 <form method="POST" class="inline shrink-0">
                     {% csrf_token %}
@@ -544,21 +586,31 @@
                                         <span class="text-[9px] font-semibold text-gray-400 bg-gray-100 px-1 py-0.2 rounded shrink-0">Hidden</span>
                                         {% endif %}
                                     </div>
-                                    {% if product.fifo_active_batch %}
-                                    <div class="mt-1 truncate">
-                                        <a href="{% url 'dashboard:production_batch_detail' product.fifo_active_batch.batch_id %}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition truncate" title="Sell this batch now ({{ product.fifo_active_batch.remaining_qty }} of {{ product.fifo_active_batch.produced_qty }} jars left)">
+                                    <div class="mt-1 flex items-center gap-1 flex-wrap">
+                                        {% if can_edit %}
+                                        <form method="POST" class="inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="toggle_preorder">
+                                            <input type="hidden" name="product_id" value="{{ product.id }}">
+                                            <button type="submit" title="{% if product.allow_preorder %}0-Stock: Pre-Order (Click for Stock Out){% else %}0-Stock: Stock Out (Click for Pre-Order){% endif %}"
+                                                class="px-1.5 py-0.5 rounded text-[10px] font-black transition cursor-pointer inline-flex items-center gap-1 {% if product.allow_preorder %}bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300{% else %}bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300{% endif %}">
+                                                <i class="fa-solid {% if product.allow_preorder %}fa-clock{% else %}fa-ban{% endif %} text-[8.5px]"></i>
+                                                <span>{% if product.allow_preorder %}Pre-Order{% else %}Stock Out{% endif %}</span>
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                        {% if product.fifo_active_batch %}
+                                        <a href="{% url 'dashboard:production_batch_detail' product.fifo_active_batch.batch_id %}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition truncate max-w-full" title="Sell this batch now ({{ product.fifo_active_batch.remaining_qty }} of {{ product.fifo_active_batch.produced_qty }} jars left)">
                                             <i class="fa-solid fa-boxes-packing text-[9px] text-emerald-600"></i>
-                                            <span class="truncate">সেল ব্যাচ: <strong>{{ product.fifo_active_batch.batch_number }}</strong> (বাকি {{ product.fifo_active_batch.remaining_qty }}টি)</span>
+                                            <span class="truncate">{{ product.fifo_active_batch.batch_number }} ({{ product.fifo_active_batch.remaining_qty }})</span>
                                         </a>
-                                    </div>
-                                    {% elif product.fifo_all_sold_out %}
-                                    <div class="mt-1 truncate">
-                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 truncate">
+                                        {% elif product.fifo_all_sold_out %}
+                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
                                             <i class="fa-solid fa-circle-exclamation text-[9px]"></i>
                                             <span>সব ব্যাচ শেষ</span>
                                         </span>
+                                        {% endif %}
                                     </div>
-                                    {% endif %}
                                 </div>
                             </div>
                         </td>
@@ -718,6 +770,7 @@
                                         isInStock: {{ product.is_in_stock|yesno:'true,false' }},
                                         isFeatured: {{ product.is_featured|yesno:'true,false' }},
                                         showStockCount: {{ product.show_stock_count|yesno:'true,false' }},
+                                        allowPreorder: {{ product.allow_preorder|yesno:'true,false' }},
                                         imageUrl: '{{ product.image_url|escapejs }}',
                                         primaryImageUrl: '{{ product.primary_image_url|escapejs }}',
                                         ingredients: '{{ product.ingredients|escapejs }}',
@@ -978,6 +1031,17 @@
                         <div class="relative inline-flex items-center shrink-0">
                             <input type="checkbox" id="edit_show_stock_count" name="show_stock_count" class="sr-only peer">
                             <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                        </div>
+                    </label>
+
+                    <label class="flex items-center justify-between gap-3 cursor-pointer p-3 rounded-xl bg-rose-50/80 border border-rose-200 hover:bg-rose-50 transition">
+                        <div>
+                            <span class="font-black text-rose-950 block text-xs">⏳ Allow Pre-Order When Stock is 0</span>
+                            <span class="text-[11px] text-rose-800/80 font-medium">অন থাকলে স্টক ০ হলে <strong>Pre-Order</strong> (অর্ডার চালু); অফ থাকলে <strong>Stock Out</strong> (অর্ডার বন্ধ) দেখাবে</span>
+                        </div>
+                        <div class="relative inline-flex items-center shrink-0">
+                            <input type="checkbox" id="edit_allow_preorder" name="allow_preorder" class="sr-only peer">
+                            <div class="w-11 h-6 bg-rose-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
                         </div>
                     </label>
                 </div>
@@ -1531,6 +1595,7 @@ function openEditModal(prod) {
     setChecked('edit_is_in_stock', prod.isInStock);
     setChecked('edit_is_featured', prod.isFeatured);
     setChecked('edit_show_stock_count', prod.showStockCount);
+    setChecked('edit_allow_preorder', prod.allowPreorder !== false);
 
     const preview = document.getElementById('edit_img_preview');
     if (preview) {

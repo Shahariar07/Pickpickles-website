@@ -393,9 +393,12 @@ def cart_add_combo_pack(request, slug):
     """Add all jars of a dashboard-created ComboPack in 1 click and proceed straight to checkout."""
     pack = ComboPack.objects.filter(slug=slug, is_active=True).prefetch_related('products').first()
     products = pack.active_products if pack else []
-    if not products:
+    blocked_names = [p.name for p in products if p.is_stock_out_blocked]
+    if not products or blocked_names:
+        err_txt = f'স্টক আউট থাকায় প্যাকটি এখন অর্ডার করা যাচ্ছে না: {", ".join(blocked_names)}' if blocked_names else 'Pack currently unavailable.'
         if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-            return JsonResponse({'success': False, 'error': 'Pack currently unavailable.'}, status=400)
+            return JsonResponse({'success': False, 'error': err_txt}, status=400)
+        messages.error(request, err_txt)
         return redirect('store:index')
 
     cart = Cart(request)
@@ -443,14 +446,15 @@ def cart_add(request, product_id):
     cart = Cart(request)
     product = get_object_or_404(Product, id=product_id)
 
-    # If product is hidden from store (is_in_stock=False), do not allow cart addition
-    if not product.is_in_stock:
+    # Block cart addition if product is hidden OR marked Stock Out (stock=0 and allow_preorder=False)
+    if product.is_stock_out_blocked:
+        err_msg = f'"{product.name}" বর্তমানে স্টক আউট রয়েছে। (Item is currently out of stock)'
         if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('format') == 'json':
             return JsonResponse({
                 'success': False,
-                'error': f'"{product.name}" বর্তমানে ওয়েবসাইটে উপলব্ধ নেই। (Item is currently not available)',
+                'error': err_msg,
             }, status=400)
-        messages.error(request, f'"{product.name}" বর্তমানে ওয়েবসাইটে উপলব্ধ নেই।')
+        messages.error(request, err_msg)
         return redirect('store:index')
     
     try:
@@ -816,6 +820,13 @@ def checkout(request):
 
         form = CheckoutForm(request.POST)
         if form.is_valid():
+            blocked_items = [item['product'].name for item in cart if item['product'].is_stock_out_blocked]
+            if blocked_items:
+                messages.error(
+                    request,
+                    f'দুঃখিত, এই পণ্যগুলো বর্তমানে স্টক আউট হয়ে গেছে: {", ".join(blocked_items)}। অনুগ্রহ করে কার্ট থেকে সরিয়ে অর্ডার করুন।'
+                )
+                return redirect('store:cart')
             order = form.save(commit=False)
 
             # Enforce per-customer & previous-customers-only coupon rules at checkout
@@ -1529,7 +1540,7 @@ def meta_catalog_csv(request):
             image_link = f'{base_url}/media/{raw_img}'
 
         product_link = f'{base_url}/product/{p.slug}/'
-        avail = 'in stock' if (p.is_in_stock and p.stock_count > 0) else 'preorder'
+        avail = 'in stock' if (p.is_in_stock and p.stock_count > 0) else ('preorder' if p.is_preorder_mode else 'out of stock')
         price_val = f'{p.price_bdt:.2f} BDT'
         title = f'{p.name} ({p.jar_weight_grams}g)'
         cat_name = p.category.name if p.category else 'Pickles'
