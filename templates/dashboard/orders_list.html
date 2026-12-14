@@ -1471,6 +1471,19 @@
 
                     </button>
 
+                    {% if can_dispatch %}
+                    <button
+                        type="button"
+                        id="bulkSteadfastBtn"
+                        onclick="submitBulkSteadfastDispatch(this)"
+                        class="bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-[11px] sm:text-xs font-black px-2.5 sm:px-3 py-1.5 sm:py-1.5 rounded-xl shadow-md transition flex items-center gap-1 cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
+                        title="সিলেক্ট করা সব অর্ডার একসাথে Steadfast Courier-এ পাঠান"
+                    >
+                        <i class="fa-solid fa-truck-fast text-xs"></i>
+                        <span>Steadfast</span>
+                    </button>
+                    {% endif %}
+
                     <button 
 
                         type="button" 
@@ -5318,6 +5331,46 @@ function openBulkPrintInvoices() {
     const orderNums = checkedBoxes.map(cb => cb.value).filter(Boolean);
     const url = `{% url 'dashboard:bulk_order_invoices' %}?orders=${encodeURIComponent(orderNums.join(','))}`;
     window.open(url, '_blank');
+}
+
+function submitBulkSteadfastDispatch(btn) {
+    const checkedBoxes = getUniqueSelectedOrderCheckboxes();
+    if (checkedBoxes.length === 0) {
+        if (typeof showDashboardNotification === 'function') {
+            showDashboardNotification('⚠️ Steadfast-এ পাঠানোর জন্য অন্তত একটি অর্ডার সিলেক্ট করুন।', 'warning');
+        } else {
+            alert('Steadfast-এ পাঠানোর জন্য অন্তত একটি অর্ডার সিলেক্ট করুন।');
+        }
+        return;
+    }
+    const orderNums = checkedBoxes.map(cb => cb.value).filter(Boolean);
+    if (!confirm(`সিলেক্ট করা ${orderNums.length}টি অর্ডার একসাথে Steadfast Courier-এ পাঠাতে চান?\n(আগে পাঠানো বা Cancelled/Delivered অর্ডার অটো স্কিপ হবে)`)) {
+        return;
+    }
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs"></i> <span>Sending...</span>';
+    }
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = "{% url 'dashboard:bulk_dispatch_steadfast' %}";
+    const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value
+        || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+        || '';
+    const csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrfmiddlewaretoken';
+    csrfInput.value = csrfToken;
+    form.appendChild(csrfInput);
+
+    const ordersInput = document.createElement('input');
+    ordersInput.type = 'hidden';
+    ordersInput.name = 'order_numbers';
+    ordersInput.value = orderNums.join(',');
+    form.appendChild(ordersInput);
+
+    document.body.appendChild(form);
+    form.submit();
 }
 
 function openBulkWhatsAppModal() {

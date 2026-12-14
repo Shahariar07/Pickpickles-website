@@ -54,6 +54,7 @@ urlpatterns = [
     path('orders/sync-couriers/', views.sync_all_courier_orders, name='sync_all_courier_orders'),
     path('order/<str:order_number>/sync-steadfast/', views.sync_single_steadfast_order, name='sync_single_steadfast_order'),
     path('order/<str:order_number>/dispatch-steadfast/', views.dispatch_order_to_steadfast, name='dispatch_order_to_steadfast'),
+    path('orders/bulk-dispatch-steadfast/', views.bulk_dispatch_steadfast, name='bulk_dispatch_steadfast'),
     path('order/<str:order_number>/invoice/', views.order_invoice, name='order_invoice'),
     path('orders/print-invoices/', views.bulk_order_invoices, name='bulk_order_invoices'),
     path('api/order-notifications/', views.order_notifications_api, name='api_order_notifications'),

@@ -2069,6 +2069,74 @@ def dispatch_order_to_steadfast(request, order_number):
 
 
 @user_passes_test(is_staff_user, login_url='dashboard:login')
+def bulk_dispatch_steadfast(request):
+    """
+    1-Click Bulk Dispatch to Steadfast Courier for selected orders.
+    Automatically skips already-dispatched, cancelled, or delivered orders to prevent double booking.
+    """
+    fallback_url = request.META.get('HTTP_REFERER') or reverse('dashboard:orders')
+    if request.method != 'POST':
+        return redirect(fallback_url)
+
+    if not can_user_dispatch(request.user):
+        messages.error(request, 'Permission Denied: কুরিয়ারে পার্সেল পাঠানোর অনুমতি আপনার আইডিতে নেই।')
+        return redirect(fallback_url)
+
+    raw_orders = request.POST.get('order_numbers', '')
+    order_numbers = [o.strip() for o in raw_orders.split(',') if o.strip()]
+    if not order_numbers:
+        order_numbers = [o.strip() for o in request.POST.getlist('order_numbers') if o.strip()]
+
+    if not order_numbers:
+        messages.warning(request, 'Steadfast-এ পাঠানোর জন্য অন্তত একটি অর্ডার সিলেক্ট করুন।')
+        return redirect(fallback_url)
+
+    steadfast_service = SteadfastCourierService()
+    if not steadfast_service.is_configured():
+        messages.warning(request, 'Steadfast API is not configured. Please add STEADFAST_API_KEY and STEADFAST_SECRET_KEY in .env.')
+        return redirect(fallback_url)
+
+    orders_qs = list(Order.objects.filter(order_number__in=order_numbers, is_deleted=False).order_by('id'))
+    dispatched = []
+    skipped = []
+    failed = []
+
+    for order in orders_qs:
+        if order.steadfast_consignment_id or order.steadfast_tracking_code:
+            skipped.append(f"#{order.order_number} (আগেই পাঠানো)")
+            continue
+        if order.order_status in ('CANCELLED', 'DELIVERED'):
+            skipped.append(f"#{order.order_number} ({order.order_status})")
+            continue
+
+        result = steadfast_service.create_order(order)
+        if result.get('success'):
+            dispatched.append(order.order_number)
+        else:
+            failed.append(f"#{order.order_number}: {result.get('message', 'Failed')}")
+
+    if dispatched:
+        messages.success(
+            request,
+            f"🚚 {len(dispatched)}টি অর্ডার একসাথে Steadfast Courier-এ পাঠানো হয়েছে!"
+        )
+    if skipped:
+        messages.info(
+            request,
+            f"⏭️ {len(skipped)}টি অর্ডার স্কিপ করা হয়েছে (আগেই পাঠানো বা Cancelled/Delivered): {', '.join(skipped[:5])}"
+        )
+    if failed:
+        messages.error(
+            request,
+            f"❌ {len(failed)}টি অর্ডার পাঠানো যায়নি: {'; '.join(failed[:3])}"
+        )
+    if not dispatched and not skipped and not failed:
+        messages.warning(request, 'সিলেক্ট করা কোনো বৈধ অর্ডার পাওয়া যায়নি।')
+
+    return redirect(fallback_url)
+
+
+@user_passes_test(is_staff_user, login_url='dashboard:login')
 def sync_all_pathao_orders(request):
     """
     1-Click Bulk Sync: Query Pathao Courier API for active parcels.

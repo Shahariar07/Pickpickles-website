@@ -41,9 +41,9 @@
             @page { size: 3in 3in; margin: 0mm !important; }
             .bulk-sticker-card {
                 width: 3in !important;
-                height: 2.85in !important;
+                min-height: 2.85in !important;
+                height: auto !important;
                 max-width: 3in !important;
-                max-height: 2.85in !important;
                 margin: 0 auto !important;
                 padding: 0.08in 0.1in !important;
                 border: none !important;
@@ -140,12 +140,12 @@
                 {% endif %}
             </div>
 
-            <!-- Items -->
-            <div class="py-0.5 px-1 border-t border-b border-black text-[7.5px] font-black leading-tight bg-white flex items-center justify-between gap-1">
-                <span class="uppercase tracking-tight text-[7px] font-black shrink-0">CONTENTS ({{ order.total_items_count }} JARS):</span>
-                <span class="truncate text-right font-black mono-num text-[7.5px]">
+            <!-- Items (All pickle names fully visible) -->
+            <div class="py-0.5 px-1 border-t border-b border-black text-[7.5px] font-black leading-tight bg-white">
+                <div class="uppercase tracking-tight text-[7px] font-black">CONTENTS ({{ order.total_items_count }} JARS):</div>
+                <div class="font-black mono-num text-[7.5px] leading-snug break-words" style="white-space: normal; overflow: visible;">
                     {% for item in order.items.all %}{{ item.quantity }}x {{ item.product_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
-                </span>
+                </div>
             </div>
 
             <!-- COD / Paid Banner -->
@@ -208,7 +208,7 @@
                         @page { size: A4 portrait; margin: 8mm !important; }
                         #bulkSlipsContainer { display: grid !important; grid-template-columns: repeat(2, 3in) !important; gap: 10mm !important; justify-content: center !important; }
                         .bulk-sticker-card {
-                            width: 3in !important; height: 3in !important;
+                            width: 3in !important; min-height: 3in !important; height: auto !important;
                             page-break-inside: avoid !important;
                             box-shadow: none !important;
                         }
@@ -238,7 +238,7 @@
                     @media print {
                         @page { size: 3in 3in; margin: 0mm !important; }
                         .bulk-sticker-card {
-                            width: 3in !important; height: 2.85in !important; max-width: 3in !important; max-height: 2.85in !important;
+                            width: 3in !important; min-height: 2.85in !important; height: auto !important; max-width: 3in !important;
                             margin: 0 auto !important; padding: 0.08in 0.1in !important; border: none !important;
                             box-shadow: none !important; border-radius: 0 !important;
                             page-break-inside: avoid !important; page-break-after: always !important;

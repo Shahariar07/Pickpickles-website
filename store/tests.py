@@ -453,6 +453,44 @@ class CartTests(TestCase):
         self.assertEqual(resp_add_ok.status_code, 200)
         self.assertTrue(resp_add_ok.json()['success'])
 
+    def test_bulk_dispatch_steadfast_sends_eligible_and_skips_duplicates(self):
+        from unittest.mock import patch
+        from django.contrib.auth.models import User
+        from store.models import Order
+        admin_user = User.objects.create_superuser('sf_admin', 'sf@test.com', 'pass123')
+        self.client.force_login(admin_user)
+
+        o1 = Order.objects.create(
+            customer_name='Buyer One', customer_phone='01710000001',
+            delivery_address='Dhanmondi', delivery_city='Dhaka',
+            subtotal=450, total_amount=530, order_status='CONFIRMED',
+        )
+        o2 = Order.objects.create(
+            customer_name='Buyer Two', customer_phone='01710000002',
+            delivery_address='Gulshan', delivery_city='Dhaka',
+            subtotal=450, total_amount=530, order_status='CONFIRMED',
+            steadfast_consignment_id='SF-ALREADY-1',
+        )
+        o3 = Order.objects.create(
+            customer_name='Buyer Three', customer_phone='01710000003',
+            delivery_address='Banani', delivery_city='Dhaka',
+            subtotal=450, total_amount=530, order_status='CANCELLED',
+        )
+
+        called_orders = []
+        def fake_create(self_svc, order):
+            called_orders.append(order.order_number)
+            return {'success': True, 'message': 'Dispatched'}
+
+        with patch('dashboard.views.SteadfastCourierService.is_configured', return_value=True), \
+             patch('dashboard.views.SteadfastCourierService.create_order', new=fake_create):
+            resp = self.client.post(reverse('dashboard:bulk_dispatch_steadfast'), {
+                'order_numbers': f'{o1.order_number},{o2.order_number},{o3.order_number}',
+            })
+            self.assertEqual(resp.status_code, 302)
+            # Only o1 should be dispatched; o2 (already sent) and o3 (cancelled) must be skipped
+            self.assertEqual(called_orders, [o1.order_number])
+
     def test_out_of_stock_product_visible_on_homepage(self):
         # Product with 0 stock but is_in_stock=True (Visible) should be on homepage with Pre-Order
         self.product.is_in_stock = True
