@@ -41,16 +41,19 @@
             @page { size: 3in 3in; margin: 0mm !important; }
             .bulk-sticker-card {
                 width: 3in !important;
-                min-height: 2.85in !important;
-                height: auto !important;
+                height: 2.85in !important;
                 max-width: 3in !important;
+                max-height: 2.85in !important;
+                overflow: hidden !important;
                 margin: 0 auto !important;
-                padding: 0.08in 0.1in !important;
+                padding: 0.06in 0.09in !important;
                 border: none !important;
                 box-shadow: none !important;
                 border-radius: 0 !important;
                 page-break-inside: avoid !important;
+                break-inside: avoid !important;
                 page-break-after: always !important;
+                break-after: page !important;
             }
             .bulk-sticker-card:last-child { page-break-after: avoid !important; }
             .bulk-sticker-card, .bulk-sticker-card * {
@@ -140,12 +143,12 @@
                 {% endif %}
             </div>
 
-            <!-- Items (All pickle names fully visible) -->
-            <div class="py-0.5 px-1 border-t border-b border-black text-[7.5px] font-black leading-tight bg-white">
-                <div class="uppercase tracking-tight text-[7px] font-black">CONTENTS ({{ order.total_items_count }} JARS):</div>
-                <div class="font-black mono-num text-[7.5px] leading-snug break-words" style="white-space: normal; overflow: visible;">
+            <!-- Items (Compact multi-line so all pickle names fit strictly inside 3x3 sticker) -->
+            <div class="py-0.5 px-1 border-t border-b border-black text-[6.8px] font-black leading-[1.15] bg-white break-words" style="white-space: normal;">
+                <span class="uppercase tracking-tight font-black">CONTENTS ({{ order.total_items_count }} JARS):</span>
+                <span class="font-black mono-num">
                     {% for item in order.items.all %}{{ item.quantity }}x {{ item.product_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
-                </div>
+                </span>
             </div>
 
             <!-- COD / Paid Banner -->
@@ -238,10 +241,12 @@
                     @media print {
                         @page { size: 3in 3in; margin: 0mm !important; }
                         .bulk-sticker-card {
-                            width: 3in !important; min-height: 2.85in !important; height: auto !important; max-width: 3in !important;
-                            margin: 0 auto !important; padding: 0.08in 0.1in !important; border: none !important;
+                            width: 3in !important; height: 2.85in !important; max-width: 3in !important; max-height: 2.85in !important;
+                            overflow: hidden !important;
+                            margin: 0 auto !important; padding: 0.06in 0.09in !important; border: none !important;
                             box-shadow: none !important; border-radius: 0 !important;
-                            page-break-inside: avoid !important; page-break-after: always !important;
+                            page-break-inside: avoid !important; break-inside: avoid !important;
+                            page-break-after: always !important; break-after: page !important;
                         }
                         .bulk-sticker-card:last-child { page-break-after: avoid !important; }
                         .bulk-sticker-card, .bulk-sticker-card * { color: #000000 !important; border-color: #000000 !important; }

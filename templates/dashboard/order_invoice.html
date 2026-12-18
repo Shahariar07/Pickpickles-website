@@ -283,12 +283,12 @@
             {% endif %}
         </div>
 
-        <!-- Pickle Jars Item Breakdown (All names fully visible) -->
-        <div class="py-0.5 px-1 border-t border-b border-black text-[7.5px] font-black leading-tight bg-white">
-            <div class="uppercase tracking-tight text-[7px] font-black">CONTENTS ({{ order.total_items_count }} JARS):</div>
-            <div class="font-black mono-num text-[7.5px] leading-snug break-words" style="white-space: normal; overflow: visible;">
+        <!-- Pickle Jars Item Breakdown (Compact multi-line so all names fit strictly inside 3x3 sticker) -->
+        <div class="py-0.5 px-1 border-t border-b border-black text-[6.8px] font-black leading-[1.15] bg-white break-words" style="white-space: normal;">
+            <span class="uppercase tracking-tight font-black">CONTENTS ({{ order.total_items_count }} JARS):</span>
+            <span class="font-black mono-num">
                 {% for item in order.items.all %}{{ item.quantity }}x {{ item.product_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
-            </div>
+            </span>
         </div>
 
         <!-- Financial & COD Inverted Collection Banner -->
