@@ -101,6 +101,51 @@ async function syncCartDrawer() {
 }
 
 let toastTimeout = null;
+let inlineStockTimer = null;
+
+function clearInlineStockError() {
+    ['productInlineStockNotice', 'drawerInlineStockNotice', 'cartPageInlineStockNotice'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+    });
+    if (inlineStockTimer) {
+        clearTimeout(inlineStockTimer);
+        inlineStockTimer = null;
+    }
+}
+
+function showInlineStockError(message) {
+    const cleanMsg = String(message || '').trim();
+    if (!cleanMsg) return;
+
+    let shownInline = false;
+    const drawer = document.getElementById('cartDrawer');
+    const drawerOpen = drawer && !drawer.classList.contains('translate-x-full');
+
+    const targetIds = drawerOpen
+        ? ['drawerInlineStockNotice']
+        : ['productInlineStockNotice', 'cartPageInlineStockNotice'];
+
+    targetIds.forEach((id) => {
+        const box = document.getElementById(id);
+        if (box) {
+            const txt = box.querySelector('.pkp-inline-stock-text');
+            if (txt) txt.textContent = cleanMsg;
+            box.classList.remove('hidden');
+            shownInline = true;
+        }
+    });
+
+    if (inlineStockTimer) clearTimeout(inlineStockTimer);
+    inlineStockTimer = setTimeout(() => {
+        clearInlineStockError();
+    }, 5000);
+
+    // Show top in-page toast pill ONLY when no inline error banner exists on the current view (e.g. homepage card grid)
+    if (!shownInline) {
+        showToast(cleanMsg, true);
+    }
+}
 
 // Compact top pill notification (keeps bottom Checkout, Cart & WhatsApp bars 100% clear)
 function showToast(message, isError = false) {
@@ -590,9 +635,13 @@ async function ajaxAddToCart(productId, quantity = 1, btnEl = null, variant = ''
     if (!btnEl && typeof event !== 'undefined' && event && event.currentTarget) {
         btnEl = event.currentTarget;
     }
-    
+    if (btnEl && btnEl.dataset && btnEl.dataset.addingBusy === '1') {
+        return false;
+    }
+
     let originalBtnHTML = '';
     if (btnEl) {
+        if (btnEl.dataset) btnEl.dataset.addingBusy = '1';
         originalBtnHTML = btnEl.innerHTML;
         btnEl.disabled = true;
         btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs"></i> <span>Adding...</span>';
@@ -631,16 +680,18 @@ async function ajaxAddToCart(productId, quantity = 1, btnEl = null, variant = ''
                 const errData = await response.json();
                 if (errData && errData.error) errorMsg = errData.error;
             } catch(e) {}
-            alert(errorMsg);
+            showInlineStockError(errorMsg);
             if (btnEl) {
+                if (btnEl.dataset) delete btnEl.dataset.addingBusy;
                 btnEl.innerHTML = originalBtnHTML;
                 btnEl.disabled = false;
             }
-            return;
+            return false;
         }
 
         const data = await response.json();
         if (data.success) {
+            clearInlineStockError();
             if (typeof fbq === 'function' && data.added_product) {
                 const addPrice = parseFloat(data.added_product.price) || 0;
                 const addQty = parseInt(data.added_product.quantity, 10) || 1;
@@ -679,24 +730,30 @@ async function ajaxAddToCart(productId, quantity = 1, btnEl = null, variant = ''
             if (btnEl) {
                 btnEl.innerHTML = '<i class="fa-solid fa-check text-xs"></i> <span>Added!</span>';
                 setTimeout(() => {
+                    if (btnEl.dataset) delete btnEl.dataset.addingBusy;
                     btnEl.innerHTML = originalBtnHTML;
                     btnEl.disabled = false;
                 }, 1400);
             }
+            return true;
         } else {
-            showToast(data.error || 'Failed to add item to bag', true);
+            showInlineStockError(data.error || 'Failed to add item to bag');
             if (btnEl) {
+                if (btnEl.dataset) delete btnEl.dataset.addingBusy;
                 btnEl.innerHTML = originalBtnHTML;
                 btnEl.disabled = false;
             }
+            return false;
         }
     } catch (err) {
         console.error('Error adding to cart:', err);
-        alert(err.message || 'Error adding item to bag');
+        showInlineStockError(err.message || 'Error adding item to bag');
         if (btnEl) {
+            if (btnEl.dataset) delete btnEl.dataset.addingBusy;
             btnEl.innerHTML = originalBtnHTML;
             btnEl.disabled = false;
         }
+        return false;
     }
 }
 
@@ -731,6 +788,7 @@ async function ajaxUpdateCart(itemKey, action) {
 
         const data = await response.json();
         if (data.success) {
+            clearInlineStockError();
             const promo = getPromoSettings(data.offer_info);
             updateCartBadges(data.cart_total_items, data.cart_subtotal, data.offer_info);
 
@@ -797,10 +855,12 @@ async function ajaxUpdateCart(itemKey, action) {
             }
 
             const pageItemBadge = document.getElementById('pageCartItemCountBadge');
-            if (pageItemBadge && data.cart_total_items !== undefined) {
+            if ( pageItemBadge && data.cart_total_items !== undefined) {
                 const count = parseInt(data.cart_total_items, 10) || 0;
                 pageItemBadge.innerText = `${count} Jar${count > 1 ? 's' : ''}`;
             }
+        } else if (data && data.error) {
+            showInlineStockError(data.error);
         }
     } catch (err) {
         console.error('Error updating cart:', err);
@@ -867,8 +927,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     submitter.dataset.origHtml = originalHTML;
                     submitter.disabled = true;
                     submitter.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs"></i> <span>Redirecting...</span>';
-                    await ajaxAddToCart(match[1], quantity, null);
-                    window.location.href = '/checkout/';
+                    const addedOk = await ajaxAddToCart(match[1], quantity, null);
+                    if (addedOk) {
+                        window.location.href = '/checkout/';
+                    } else {
+                        submitter.disabled = false;
+                        submitter.innerHTML = originalHTML;
+                    }
                 } else {
                     productDetailForm.submit();
                 }

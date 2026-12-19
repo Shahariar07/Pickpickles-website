@@ -247,8 +247,22 @@ def cart_context(request):
         site_categories = list(Category.objects.all())
         cache.set('pkp_site_categories', site_categories, 120)
 
+    bkash_number = '01739804566'
+    bkash_account_type = 'Personal'
+    try:
+        from dashboard.models import DashboardSecurityConfig
+        sec_cfg = DashboardSecurityConfig.get_config()
+        if getattr(sec_cfg, 'bkash_number', '').strip():
+            bkash_number = sec_cfg.bkash_number.strip()
+        if getattr(sec_cfg, 'bkash_account_type', '').strip():
+            bkash_account_type = sec_cfg.bkash_account_type.strip()
+    except Exception:
+        pass
+
     base_context = {
         'site_categories': site_categories,
+        'bkash_number': bkash_number,
+        'bkash_account_type': bkash_account_type,
         'STATIC_VERSION': static_version,
         'META_PIXEL_ID': meta_pixel_id,
         'meta_adv': meta_adv,

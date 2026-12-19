@@ -38,6 +38,17 @@
                         </a>
                     </div>
 
+                    <!-- Inline Stock Warning Inside Cart Page -->
+                    <div id="cartPageInlineStockNotice" class="hidden mb-3 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fa-solid fa-circle-exclamation text-rose-600 shrink-0"></i>
+                            <span class="pkp-inline-stock-text leading-snug"></span>
+                        </div>
+                        <button type="button" onclick="this.parentElement.classList.add('hidden')" aria-label="Dismiss" class="text-rose-400 hover:text-rose-700 p-0.5 shrink-0 cursor-pointer">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
                     <!-- Items List (Compact Mobile & Desktop Rows) -->
                     <div class="space-y-2 sm:space-y-0 sm:divide-y sm:divide-slate-100">
                         {% for item in cart %}
@@ -183,7 +194,7 @@
 
                     <p class="text-[11px] text-slate-500 text-center font-medium flex items-center justify-center gap-1.5 flex-wrap">
                         <i class="fa-solid fa-truck-fast text-emerald-700 text-[10px]"></i>
-                        <span>Dhaka: 5–7 days • Outside: 7–10 days • COD &amp; bKash</span>
+                        <span>Dhaka: {{ promo_settings.dhaka_eta_lower|default:"2–3 days" }} • Outside: {{ promo_settings.outside_eta_lower|default:"3–5 days" }} • COD &amp; bKash</span>
                     </p>
 
                 </div>

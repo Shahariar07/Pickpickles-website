@@ -251,8 +251,8 @@
                             <i class="fa-solid fa-truck-fast"></i>
                         </div>
                         <div>
-                            <h3 class="font-display font-bold text-base text-gray-900">4. Delivery Charges (Dhaka &amp; Outside + Per-Jar)</h3>
-                            <p class="text-[11px] text-gray-400">Auto-updates Cart, Checkout, Product Pages, FAQ, Footer &amp; Policy live.</p>
+                            <h3 class="font-display font-bold text-base text-gray-900">4. Delivery Charges &amp; Timeline (Dhaka &amp; Outside)</h3>
+                            <p class="text-[11px] text-gray-400">Auto-updates Cart, Checkout, Product Pages, FAQ, Footer, Policy &amp; WhatsApp live.</p>
                         </div>
                     </div>
                     <label class="relative inline-flex items-center gap-2 cursor-pointer select-none shrink-0" title="Enable / Disable Free Delivery">
@@ -265,18 +265,32 @@
                 </div>
 
                 {% if not is_view_only %}
-                <!-- Quick 1-Click Rate Presets -->
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-[10px] font-black uppercase tracking-wider text-gray-400 mr-1">Quick Presets:</span>
-                    <button type="button" onclick="applyDeliveryPreset(80, 0, 130, 0, 5)" class="text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
-                        ⚡ Dhaka ৳80 / Outside ৳130 (Flat)
-                    </button>
-                    <button type="button" onclick="applyDeliveryPreset(80, 20, 130, 25, 5)" class="text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
-                        📦 5th+ Jar Extra: Dhaka ৳80 (+৳20) / Outside ৳130 (+৳25)
-                    </button>
-                    <button type="button" onclick="applyDeliveryPreset(60, 0, 120, 0, 5)" class="text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
-                        🔥 Promo: Dhaka ৳60 / Outside ৳120
-                    </button>
+                <!-- Quick 1-Click Rate & Timeline Presets -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-gray-400 mr-1">Rate Presets:</span>
+                        <button type="button" onclick="applyDeliveryPreset(80, 0, 130, 0, 5)" class="text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                            ⚡ Dhaka ৳80 / Outside ৳130 (Flat)
+                        </button>
+                        <button type="button" onclick="applyDeliveryPreset(80, 20, 130, 25, 5)" class="text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                            📦 5th+ Jar Extra: Dhaka ৳80 (+৳20) / Outside ৳130 (+৳25)
+                        </button>
+                        <button type="button" onclick="applyDeliveryPreset(60, 0, 120, 0, 5)" class="text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                            🔥 Promo: Dhaka ৳60 / Outside ৳120
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-gray-400 mr-1">Time Presets:</span>
+                        <button type="button" onclick="applyTimelinePreset('2–3 Days', '3–5 Days')" class="text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                            ⚡ Fast: Dhaka 2–3 Days / Outside 3–5 Days
+                        </button>
+                        <button type="button" onclick="applyTimelinePreset('1–2 Days', '2–4 Days')" class="text-[10px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                            🚀 Express: Dhaka 1–2 Days / Outside 2–4 Days
+                        </button>
+                        <button type="button" onclick="applyTimelinePreset('5–7 Days', '7–10 Days')" class="text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                            🥒 Batch Prep: Dhaka 5–7 Days / Outside 7–10 Days
+                        </button>
+                    </div>
                 </div>
                 {% endif %}
 
@@ -303,6 +317,12 @@
                                 {% if is_view_only %}readonly{% endif %} oninput="updateLivePreview()">
                             <p class="text-[10px] text-emerald-800/80 mt-0.5">Set <strong>0</strong> for flat fee, or e.g. <strong>20</strong> (+৳20 per jar from threshold below).</p>
                         </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-700 mb-1" for="inside_dhaka_delivery_days">Estimated Delivery Time (সময়)</label>
+                            <input type="text" name="inside_dhaka_delivery_days" id="inside_dhaka_delivery_days" value="{{ promo.dhaka_eta_display }}" maxlength="60" required
+                                class="w-full bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-900 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-hidden transition"
+                                placeholder="e.g. 2–3 Days or 5–7 Days" {% if is_view_only %}readonly{% endif %} oninput="updateLivePreview()">
+                        </div>
                     </div>
 
                     <!-- Outside Dhaka Box -->
@@ -325,6 +345,12 @@
                                 class="w-full bg-white border border-blue-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-900 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-hidden transition"
                                 {% if is_view_only %}readonly{% endif %} oninput="updateLivePreview()">
                             <p class="text-[10px] text-blue-800/80 mt-0.5">Set <strong>0</strong> for flat fee, or e.g. <strong>25</strong> (+৳25 per jar from threshold below).</p>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-700 mb-1" for="outside_dhaka_delivery_days">Estimated Delivery Time (সময়)</label>
+                            <input type="text" name="outside_dhaka_delivery_days" id="outside_dhaka_delivery_days" value="{{ promo.outside_eta_display }}" maxlength="60" required
+                                class="w-full bg-white border border-blue-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-900 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-hidden transition"
+                                placeholder="e.g. 3–5 Days or 7–10 Days" {% if is_view_only %}readonly{% endif %} oninput="updateLivePreview()">
                         </div>
                     </div>
                 </div>
@@ -851,6 +877,14 @@
         return v + s;
     }
 
+    function applyTimelinePreset(inDays, outDays) {
+        const inDaysEl = document.getElementById('inside_dhaka_delivery_days');
+        const outDaysEl = document.getElementById('outside_dhaka_delivery_days');
+        if (inDaysEl) inDaysEl.value = inDays;
+        if (outDaysEl) outDaysEl.value = outDays;
+        updateLivePreview();
+    }
+
     function applyDeliveryPreset(inBase, inExtra, outBase, outExtra, startFrom = 5) {
         const inBaseEl = document.getElementById('inside_dhaka_delivery_fee');
         const inExtraEl = document.getElementById('inside_dhaka_extra_per_jar');
@@ -946,7 +980,9 @@
                     : `${freeDeliveryMin}+ jars`;
                 autoText += ` FREE delivery on ${fdQtyTxt}!`;
             }
-            autoNoticeEl.innerText = `Live Storefront Notice: ${customNotice || autoText}`;
+            const inDaysTxt = (document.getElementById('inside_dhaka_delivery_days')?.value || '2–3 Days').trim();
+            const outDaysTxt = (document.getElementById('outside_dhaka_delivery_days')?.value || '3–5 Days').trim();
+            autoNoticeEl.innerText = `Live Storefront Notice: ${customNotice || autoText} | Timeline: Dhaka ${inDaysTxt} • Outside ${outDaysTxt}`;
         }
 
         // Status Label

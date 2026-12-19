@@ -597,8 +597,10 @@ class PromotionSetting(models.Model):
     # 4. Delivery Rules (Zone-wise + Per-Jar Extra Support)
     inside_dhaka_delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('80.00'), help_text="Base delivery fee Inside Dhaka City (৳).")
     inside_dhaka_extra_per_jar = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), help_text="Extra delivery fee per additional jar Inside Dhaka starting from extra_jar_start_from (৳).")
+    inside_dhaka_delivery_days = models.CharField(max_length=60, default="2–3 Days", help_text="Estimated delivery time Inside Dhaka (e.g. '2–3 Days' or '5–7 Days').")
     outside_dhaka_delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('130.00'), help_text="Base delivery fee Outside Dhaka / Nationwide (৳).")
     outside_dhaka_extra_per_jar = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), help_text="Extra delivery fee per additional jar Outside Dhaka starting from extra_jar_start_from (৳).")
+    outside_dhaka_delivery_days = models.CharField(max_length=60, default="3–5 Days", help_text="Estimated delivery time Outside Dhaka (e.g. '3–5 Days' or '7–10 Days').")
     extra_jar_start_from = models.PositiveIntegerField(default=5, help_text="Jar number from which extra per-jar delivery charge starts (e.g. 5 means 1–4 jars have 0 extra charge; 5th jar adds 1x extra).")
     standard_delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('130.00'), help_text="Fallback / nationwide standard delivery fee.")
     free_delivery_enabled = models.BooleanField(default=False, help_text="Enable free delivery on threshold.")
@@ -683,6 +685,56 @@ class PromotionSetting(models.Model):
         if extra > Decimal('0'):
             return f"৳{self._fmt_bdt(base)} ({self._format_extra_note(extra)})"
         return f"Flat ৳{self._fmt_bdt(base)}"
+
+    @staticmethod
+    def _normalize_eta_text(raw_val: str, fallback: str) -> str:
+        val = str(raw_val or '').strip()
+        if not val:
+            return fallback
+        if not any(ch.isalpha() for ch in val):
+            return f"{val} Days"
+        return val
+
+    @property
+    def dhaka_eta_display(self) -> str:
+        return self._normalize_eta_text(self.inside_dhaka_delivery_days, "2–3 Days")
+
+    @property
+    def outside_eta_display(self) -> str:
+        return self._normalize_eta_text(self.outside_dhaka_delivery_days, "3–5 Days")
+
+    @property
+    def dhaka_eta_lower(self) -> str:
+        return self.dhaka_eta_display.lower()
+
+    @property
+    def outside_eta_lower(self) -> str:
+        return self.outside_eta_display.lower()
+
+    @property
+    def dhaka_eta_compact(self) -> str:
+        import re
+        return re.sub(r'\s*days?\b', 'd', self.dhaka_eta_display, flags=re.IGNORECASE)
+
+    @property
+    def outside_eta_compact(self) -> str:
+        import re
+        return re.sub(r'\s*days?\b', 'd', self.outside_eta_display, flags=re.IGNORECASE)
+
+    @property
+    def combined_eta_range(self) -> str:
+        import re
+        d_disp = self.dhaka_eta_display
+        o_disp = self.outside_eta_display
+        if d_disp.lower() == o_disp.lower():
+            return d_disp
+        d_nums = re.findall(r'\d+', d_disp)
+        o_nums = re.findall(r'\d+', o_disp)
+        if d_nums and o_nums and 'day' in d_disp.lower() and 'day' in o_disp.lower():
+            low = min(int(d_nums[0]), int(o_nums[0]))
+            high = max(int(d_nums[-1]), int(o_nums[-1]))
+            return f"{low}–{high} Days" if low != high else f"{low} Days"
+        return f"Dhaka {d_disp} / Outside {o_disp}"
 
     @property
     def short_delivery_badge(self) -> str:
@@ -1942,7 +1994,8 @@ class Order(models.Model):
         items_text = "\n".join(items_list) if items_list else "🥒 Pickpickles Homemade Jars"
         price_details = self._get_whatsapp_price_details_text()
 
-        eta_days = "5–7 days" if getattr(self, 'delivery_zone', '') == 'INSIDE_DHAKA' else "7–10 days"
+        promo = PromotionSetting.get_settings()
+        eta_days = promo.dhaka_eta_lower if getattr(self, 'delivery_zone', '') == 'INSIDE_DHAKA' else promo.outside_eta_lower
 
         msg = f"""🥒 *Pickpickles — Order Confirmation* 🎉
 

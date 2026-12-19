@@ -281,18 +281,18 @@
                                     <div class="bg-white p-4 rounded-xl border border-pink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                                         <div>
                                             <span class="text-[11px] font-bold text-pink-800 uppercase tracking-wider block">
-                                                Pickpickles bKash Personal Number
+                                                Pickpickles bKash {{ bkash_account_type|default:"Personal" }} Number
                                             </span>
-                                            <span class="text-lg font-mono font-black text-slate-950 tracking-wider select-all" id="bkashNumberText">01739804566</span>
+                                            <span class="text-lg font-mono font-black text-slate-950 tracking-wider select-all" id="bkashNumberText">{{ bkash_number|default:"01739804566" }}</span>
                                         </div>
-                                        <button type="button" onclick="copyNumber('01739804566', 'bkashCopyBtn')" id="bkashCopyBtn" class="inline-flex items-center justify-center gap-1.5 bg-[#e2136e] hover:bg-[#c90f60] text-white font-black text-xs px-4 py-2.5 rounded-xl shadow-xs transition active:scale-95 cursor-pointer">
+                                        <button type="button" onclick="copyNumber('{{ bkash_number|default:"01739804566" }}', 'bkashCopyBtn')" id="bkashCopyBtn" class="inline-flex items-center justify-center gap-1.5 bg-[#e2136e] hover:bg-[#c90f60] text-white font-black text-xs px-4 py-2.5 rounded-xl shadow-xs transition active:scale-95 cursor-pointer">
                                             <i class="fa-regular fa-copy"></i>
                                             <span>Copy Number</span>
                                         </button>
                                     </div>
 
                                     <div class="text-xs text-pink-950 space-y-1.5 font-medium leading-relaxed bg-white/70 p-3.5 rounded-xl border border-pink-200/60">
-                                        <p>1. Open bKash app or dial <span class="font-mono font-bold">*247#</span> and choose <strong>Send Money</strong>.</p>
+                                        <p>1. Open bKash app or dial <span class="font-mono font-bold">*247#</span> and choose <strong>{% if bkash_account_type == 'Merchant' %}Payment{% elif bkash_account_type == 'Agent' %}Cash Out{% else %}Send Money{% endif %}</strong>.</p>
                                         <p>2. Send exact amount <strong class="text-pink-900 font-black">৳<span id="bkashDueAmount">{{ grand_total }}</span></strong> to the number above.</p>
                                         <p>3. Enter your bKash mobile number and the Transaction ID (TrxID) below:</p>
                                     </div>
@@ -430,7 +430,7 @@
                             </div>
 
                             <div class="flex justify-between items-center text-slate-600">
-                                <span><span id="checkoutDeliveryLabel">{% if promo_settings.is_uniform_flat_delivery %}Nationwide Delivery{% elif form.delivery_zone.value == 'OUTSIDE_DHAKA' %}Outside Dhaka Delivery{% else %}Inside Dhaka Delivery{% endif %}</span> <span id="checkoutDeliveryDays" class="text-[10.5px] sm:text-xs text-slate-400">{% if promo_settings.is_uniform_flat_delivery %}(5–10 days){% elif form.delivery_zone.value == 'OUTSIDE_DHAKA' %}(7–10 days){% else %}(5–7 days){% endif %}</span></span>
+                                <span><span id="checkoutDeliveryLabel">{% if promo_settings.is_uniform_flat_delivery %}Nationwide Delivery{% elif form.delivery_zone.value == 'OUTSIDE_DHAKA' %}Outside Dhaka Delivery{% else %}Inside Dhaka Delivery{% endif %}</span> <span id="checkoutDeliveryDays" class="text-[10.5px] sm:text-xs text-slate-400">({% if form.delivery_zone.value == 'OUTSIDE_DHAKA' %}{{ promo_settings.outside_eta_lower|default:"3–5 days" }}{% else %}{{ promo_settings.dhaka_eta_lower|default:"2–3 days" }}{% endif %})</span></span>
                                 {% if free_delivery_unlocked or delivery_fee == 0 %}
                                 <span class="font-bold text-emerald-700" id="checkoutDeliveryFee">FREE</span>
                                 {% else %}
@@ -557,6 +557,8 @@
     window.outsideDhakaExtraFee = parseFloat("{{ promo_settings.outside_dhaka_extra_per_jar|default:0 }}") || 0;
     window.extraJarStartFrom = Math.max(2, parseInt("{{ promo_settings.extra_jar_start_from|default:5 }}", 10) || 5);
     window.isUniformFlatDelivery = {{ promo_settings.is_uniform_flat_delivery|yesno:"true,false" }};
+    window.insideDhakaDeliveryDays = "{{ promo_settings.dhaka_eta_lower|default:'2–3 days'|escapejs }}";
+    window.outsideDhakaDeliveryDays = "{{ promo_settings.outside_eta_lower|default:'3–5 days'|escapejs }}";
     window.configuredDeliveryFee = window.isFreeDelivery ? 0.0 : parseFloat("{{ delivery_fee|default:80 }}");
 
     function getActiveCheckoutZone() {
@@ -619,10 +621,11 @@
         if (delLabelEl) {
             if (window.isUniformFlatDelivery) {
                 delLabelEl.innerText = 'Nationwide Delivery';
-                if (delDaysEl) delDaysEl.innerText = '(5–10 days)';
             } else {
                 delLabelEl.innerText = activeZone === 'OUTSIDE_DHAKA' ? 'Outside Dhaka Delivery' : 'Inside Dhaka Delivery';
-                if (delDaysEl) delDaysEl.innerText = activeZone === 'OUTSIDE_DHAKA' ? '(7–10 days)' : '(5–7 days)';
+            }
+            if (delDaysEl) {
+                delDaysEl.innerText = '(' + (activeZone === 'OUTSIDE_DHAKA' ? window.outsideDhakaDeliveryDays : window.insideDhakaDeliveryDays) + ')';
             }
         }
         const bundleDiscount = window.configuredBundleDiscount !== undefined ? window.configuredBundleDiscount : (parseFloat("{{ cart_bundle_discount|default:0 }}") || 0);

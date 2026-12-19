@@ -1073,6 +1073,13 @@
                 }
                 window.location.href = data.redirect_url || "{% url 'store:checkout' %}";
             } else {
+                if (data && data.error) {
+                    if (typeof showInlineStockError === 'function') {
+                        showInlineStockError(data.error);
+                    } else if (typeof showToast === 'function') {
+                        showToast(data.error, true);
+                    }
+                }
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
                 delete btn.dataset.origHtml;
@@ -1362,7 +1369,7 @@
                         and dispatched via our trusted courier partners directly to your doorstep.
                     </p>
                     <p>
-                        ⏳ <strong>Total Delivery Timeline:</strong> Estimated delivery time is <strong>5 to 7 days inside Dhaka</strong> and <strong>7 to 10 days outside Dhaka</strong> from order confirmation to your doorstep.
+                        ⏳ <strong>Total Delivery Timeline:</strong> Estimated delivery time is <strong>{{ promo_settings.dhaka_eta_lower|default:"2–3 days" }} inside Dhaka</strong> and <strong>{{ promo_settings.outside_eta_lower|default:"3–5 days" }} outside Dhaka</strong> from order confirmation to your doorstep.
                     </p>
                     <p>
                         💵 <strong>Delivery Charges:</strong>

@@ -32,8 +32,11 @@ def _get_promo_payload():
         'bundle_apply_mode': promo.bundle_apply_mode,
         'inside_dhaka_delivery_fee': float(promo.inside_dhaka_delivery_fee),
         'inside_dhaka_extra_per_jar': float(promo.inside_dhaka_extra_per_jar),
+        'inside_dhaka_delivery_days': promo.dhaka_eta_display,
         'outside_dhaka_delivery_fee': float(promo.outside_dhaka_delivery_fee),
         'outside_dhaka_extra_per_jar': float(promo.outside_dhaka_extra_per_jar),
+        'outside_dhaka_delivery_days': promo.outside_eta_display,
+        'combined_delivery_days': promo.combined_eta_range,
         'extra_jar_start_from': promo.extra_jar_start_from,
         'standard_delivery_fee': float(promo.standard_delivery_fee),
         'short_delivery_badge': promo.short_delivery_badge,
@@ -395,13 +398,24 @@ def cart_add_combo_pack(request, slug):
     products = pack.active_products if pack else []
     blocked_names = [p.name for p in products if p.is_stock_out_blocked]
     if not products or blocked_names:
-        err_txt = f'স্টক আউট থাকায় প্যাকটি এখন অর্ডার করা যাচ্ছে না: {", ".join(blocked_names)}' if blocked_names else 'Pack currently unavailable.'
+        err_txt = f'Sorry, this pack is unavailable right now because the following item(s) are out of stock: {", ".join(blocked_names)}.' if blocked_names else 'Pack currently unavailable.'
         if request.headers.get('x-requested-with') == 'XMLHttpRequest':
             return JsonResponse({'success': False, 'error': err_txt}, status=400)
         messages.error(request, err_txt)
         return redirect('store:index')
 
     cart = Cart(request)
+    exceeded_msgs = []
+    for p in products:
+        if not p.allow_preorder and (cart.get_product_quantity(p.id) + 1 > p.stock_count):
+            exceeded_msgs.append(f'{p.name} (only {p.stock_count} left)')
+    if exceeded_msgs:
+        err_txt = f'Sorry, not enough stock available for: {", ".join(exceeded_msgs)}.'
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'success': False, 'error': err_txt}, status=400)
+        messages.error(request, err_txt)
+        return redirect('store:index')
+
     total_val = 0.0
     content_ids = []
     for prod in products:
@@ -448,7 +462,7 @@ def cart_add(request, product_id):
 
     # Block cart addition if product is hidden OR marked Stock Out (stock=0 and allow_preorder=False)
     if product.is_stock_out_blocked:
-        err_msg = f'"{product.name}" বর্তমানে স্টক আউট রয়েছে। (Item is currently out of stock)'
+        err_msg = f'Sorry, "{product.name}" is currently out of stock.'
         if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('format') == 'json':
             return JsonResponse({
                 'success': False,
@@ -464,7 +478,40 @@ def cart_add(request, product_id):
     quantity = max(1, min(raw_qty, 100))
     override = request.POST.get('override', 'false') == 'true'
     variant = request.POST.get('variant', '').strip()
-    
+    cart_key = f"{product.id}_{variant}" if variant else str(product.id)
+
+    # Enforce available stock ceiling when Pre-Order is disabled (Stock Out mode: allow_preorder=False)
+    if not product.allow_preorder:
+        other_qty = cart.get_product_quantity(product.id, exclude_key=cart_key if override else None)
+        desired_total = quantity if override else (other_qty + quantity)
+        if desired_total > product.stock_count:
+            existing_total = cart.get_product_quantity(product.id)
+            jar_word = 'jar' if product.stock_count == 1 else 'jars'
+            if existing_total >= product.stock_count:
+                err_msg = (
+                    f'Sorry, only {product.stock_count} {jar_word} of "{product.name}" left in stock '
+                    f'(already in your cart).'
+                )
+            elif existing_total == 0:
+                err_msg = f'Sorry, only {product.stock_count} {jar_word} of "{product.name}" available in stock.'
+            else:
+                left_to_add = max(0, product.stock_count - existing_total)
+                err_msg = (
+                    f'Sorry, only {product.stock_count} {jar_word} of "{product.name}" available in stock '
+                    f'(you can add up to {left_to_add} more).'
+                )
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('format') == 'json':
+                return JsonResponse({
+                    'success': False,
+                    'error': err_msg,
+                    'max_available': product.stock_count,
+                }, status=400)
+            messages.error(request, err_msg)
+            raw_next = request.POST.get('next') or request.META.get('HTTP_REFERER') or ''
+            if raw_next and url_has_allowed_host_and_scheme(raw_next, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+                return redirect(raw_next)
+            return redirect('store:cart_view')
+
     cart.add(product=product, quantity=quantity, override_quantity=override, variant=variant)
     is_preorder = False
 
@@ -626,6 +673,18 @@ def cart_update_ajax(request):
             current_qty = cart.cart.get(cart_key, {}).get('quantity', 0)
             
             if action == 'increase':
+                if product.is_stock_out_blocked:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f'Sorry, "{product.name}" is currently out of stock.',
+                    }, status=200)
+                if not product.allow_preorder and cart.get_product_quantity(product.id) >= product.stock_count:
+                    jar_word = 'jar' if product.stock_count == 1 else 'jars'
+                    return JsonResponse({
+                        'success': False,
+                        'error': f'Sorry, only {product.stock_count} {jar_word} of "{product.name}" left in stock.',
+                        'max_available': product.stock_count,
+                    }, status=200)
                 if current_qty < 100:
                     cart.add(product=product, quantity=1, override_quantity=False, variant=variant)
             elif action == 'decrease':
@@ -820,13 +879,35 @@ def checkout(request):
 
         form = CheckoutForm(request.POST)
         if form.is_valid():
-            blocked_items = [item['product'].name for item in cart if item['product'].is_stock_out_blocked]
-            if blocked_items:
-                messages.error(
-                    request,
-                    f'দুঃখিত, এই পণ্যগুলো বর্তমানে স্টক আউট হয়ে গেছে: {", ".join(blocked_items)}। অনুগ্রহ করে কার্ট থেকে সরিয়ে অর্ডার করুন।'
-                )
-                return redirect('store:cart')
+            blocked_items = []
+            exceeded_items = []
+            qty_by_pid = {}
+            prod_by_pid = {}
+            for item in cart:
+                prod = item['product']
+                prod_by_pid[prod.id] = prod
+                qty_by_pid[prod.id] = qty_by_pid.get(prod.id, 0) + int(item['quantity'])
+
+            for pid, total_qty in qty_by_pid.items():
+                prod = prod_by_pid[pid]
+                if prod.is_stock_out_blocked:
+                    blocked_items.append(prod.name)
+                    cart.clamp_product_quantity(prod.id, 0)
+                elif not prod.allow_preorder and total_qty > prod.stock_count:
+                    exceeded_items.append(f'"{prod.name}" (only {prod.stock_count} left)')
+                    cart.clamp_product_quantity(prod.id, prod.stock_count)
+
+            if blocked_items or exceeded_items:
+                err_parts = []
+                if blocked_items:
+                    err_parts.append(f'Removed out-of-stock item(s) from your cart: {", ".join(blocked_items)}.')
+                if exceeded_items:
+                    err_parts.append(
+                        f'Cart quantity adjusted to match available stock for: {", ".join(exceeded_items)}. '
+                        f'Please review your cart and confirm again.'
+                    )
+                messages.error(request, 'Sorry! ' + ' '.join(err_parts))
+                return redirect('store:cart_view')
             order = form.save(commit=False)
 
             # Enforce per-customer & previous-customers-only coupon rules at checkout

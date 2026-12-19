@@ -686,6 +686,192 @@ class ManualOrderOfferAndCouponTests(TestCase):
         })
         self.assertEqual(Order.objects.order_by('-id').first().delivery_fee, Decimal('180.00'))
 
+    def test_offer_manager_saves_dynamic_delivery_timelines_across_storefront_and_whatsapp(self):
+        """Offer Manager dynamically updates Inside/Outside Dhaka delivery timelines across pages and WhatsApp confirmation."""
+        from store.models import Order
+
+        res_save = self.client.post(reverse('dashboard:offer_manager'), {
+            'is_active': '1',
+            'campaign_name': 'Fast Delivery Timeline Test',
+            'bundle_min_jars': '2',
+            'bundle_discount_amount': '100',
+            'bundle_apply_mode': 'EXACT',
+            'inside_dhaka_delivery_fee': '70',
+            'inside_dhaka_extra_per_jar': '0',
+            'inside_dhaka_delivery_days': '1–2 Days',
+            'outside_dhaka_delivery_fee': '130',
+            'outside_dhaka_extra_per_jar': '0',
+            'outside_dhaka_delivery_days': '3–4 Days',
+            'extra_jar_start_from': '5',
+            'free_delivery_enabled': '1',
+            'free_delivery_min_jars': '4',
+            'free_delivery_apply_mode': 'AT_LEAST',
+        })
+        self.assertEqual(res_save.status_code, 302)
+
+        promo = PromotionSetting.get_settings()
+        self.assertEqual(promo.dhaka_eta_display, '1–2 Days')
+        self.assertEqual(promo.outside_eta_display, '3–4 Days')
+        self.assertEqual(promo.dhaka_eta_compact, '1–2d')
+        self.assertEqual(promo.outside_eta_compact, '3–4d')
+        self.assertEqual(promo.combined_eta_range, '1–4 Days')
+
+        # Homepage & Footer reflect dynamic delivery days
+        home_res = self.client.get(reverse('store:index'))
+        self.assertEqual(home_res.status_code, 200)
+        self.assertContains(home_res, 'Dhaka 1–2 Days • Outside 3–4 Days')
+        self.assertContains(home_res, '1–2 days inside Dhaka')
+        self.assertContains(home_res, '3–4 days outside Dhaka')
+
+        # Add item to cart and verify Cart & Checkout pages reflect dynamic delivery days
+        self.client.post(reverse('store:cart_add', args=[self.product.id]), {'quantity': 1})
+        cart_res = self.client.get(reverse('store:cart_view'))
+        self.assertContains(cart_res, 'Dhaka: 1–2 days • Outside: 3–4 days')
+
+        checkout_res = self.client.get(reverse('store:checkout'))
+        self.assertContains(checkout_res, '(1–2 days)')
+
+        # WhatsApp confirmation message uses zone-specific dynamic delivery days
+        dhaka_order = Order.objects.create(
+            customer_name='Timeline Dhaka',
+            customer_phone='01711001122',
+            delivery_address='Banani',
+            delivery_city='Dhaka',
+            delivery_zone='INSIDE_DHAKA',
+            subtotal=Decimal('450.00'),
+            delivery_fee=Decimal('70.00'),
+            total_amount=Decimal('520.00'),
+        )
+        self.assertIn('1–2 days', dhaka_order.get_whatsapp_order_confirmation_message())
+
+        outside_order = Order.objects.create(
+            customer_name='Timeline Outside',
+            customer_phone='01711001133',
+            delivery_address='Agrabad',
+            delivery_city='Chattogram',
+            delivery_zone='OUTSIDE_DHAKA',
+            subtotal=Decimal('450.00'),
+            delivery_fee=Decimal('130.00'),
+            total_amount=Decimal('580.00'),
+        )
+        self.assertIn('3–4 days', outside_order.get_whatsapp_order_confirmation_message())
+
+    def test_stock_out_mode_blocks_ordering_more_than_remaining_stock(self):
+        """When stock_count=1 and allow_preorder=False (Stock Out mode), adding or checking out 3 jars is strictly blocked."""
+        import json
+        from store.models import Order
+
+        self.product.name = 'Pickled Apple'
+        self.product.stock_count = 1
+        self.product.allow_preorder = False
+        self.product.is_in_stock = True
+        self.product.save()
+
+        # 1. Trying to add 3 jars via AJAX when only 1 is in stock -> HTTP 400 blocked
+        res_add_3 = self.client.post(
+            reverse('store:cart_add', args=[self.product.id]),
+            {'quantity': 3},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res_add_3.status_code, 400)
+        self.assertFalse(res_add_3.json()['success'])
+
+        # 2. Adding 1 jar succeeds
+        res_add_1 = self.client.post(
+            reverse('store:cart_add', args=[self.product.id]),
+            {'quantity': 1},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res_add_1.status_code, 200)
+        self.assertEqual(res_add_1.json()['cart_total_items'], 1)
+
+        # 3. Trying to increase from 1 -> 2 via Cart '+' button -> blocked at 1
+        res_inc = self.client.post(
+            reverse('store:cart_update_ajax'),
+            data=json.dumps({'action': 'increase', 'item_key': str(self.product.id)}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res_inc.status_code, 200)
+        self.assertFalse(res_inc.json()['success'])
+
+        # 4. Even if session already had 3 jars from before stock dropped to 1, checkout blocks & clamps cart to 1
+        sess = self.client.session
+        sess['pickpickles_cart'][str(self.product.id)]['quantity'] = 3
+        sess.save()
+
+        before_orders = Order.objects.count()
+        res_checkout = self.client.post(reverse('store:checkout'), {
+            'customer_name': 'Apple Buyer',
+            'customer_phone': '01711998877',
+            'delivery_address': 'Dhanmondi 27',
+            'delivery_city': 'Dhaka',
+            'delivery_zone': 'INSIDE_DHAKA',
+            'payment_method': 'COD',
+        })
+        self.assertRedirects(res_checkout, reverse('store:cart_view'))
+        self.assertEqual(Order.objects.count(), before_orders)
+        self.assertEqual(self.client.session['pickpickles_cart'][str(self.product.id)]['quantity'], 1)
+
+        # 5. If admin switches product to Pre-Order mode (allow_preorder=True), ordering 3 jars IS allowed
+        self.product.allow_preorder = True
+        self.product.save()
+        res_preorder = self.client.post(
+            reverse('store:cart_add', args=[self.product.id]),
+            {'quantity': 2},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res_preorder.status_code, 200)
+        self.assertEqual(res_preorder.json()['cart_total_items'], 3)
+
+    def test_dynamic_bkash_number_in_security_settings_updates_checkout_and_order_success(self):
+        """Updating bKash number & account type in Site & Security Settings updates checkout & order confirmation."""
+        from dashboard.models import DashboardSecurityConfig
+        from store.models import Order
+
+        res_save = self.client.post(reverse('dashboard:security_settings'), {
+            'bkash_number': '01911223344',
+            'bkash_account_type': 'Merchant',
+            'order_duplicate_cooldown_minutes': '5',
+            'order_max_active_pending_per_phone': '2',
+            'order_cod_cancel_block_threshold': '2',
+            'order_rate_limit_per_phone_hourly': '3',
+            'order_rate_limit_per_ip_hourly': '5',
+            'review_rate_limit_per_ip_hourly': '3',
+        })
+        self.assertEqual(res_save.status_code, 302)
+
+        cfg = DashboardSecurityConfig.get_config()
+        self.assertEqual(cfg.bkash_number, '01911223344')
+        self.assertEqual(cfg.bkash_account_type, 'Merchant')
+
+        self.client.post(reverse('store:cart_add', args=[self.product.id]), {'quantity': 1})
+        checkout_res = self.client.get(reverse('store:checkout'))
+        self.assertContains(checkout_res, '01911223344')
+        self.assertContains(checkout_res, 'Pickpickles bKash Merchant Number')
+
+        order = Order.objects.create(
+            customer_name='bKash Buyer',
+            customer_phone='01711223399',
+            delivery_address='Banani',
+            delivery_city='Dhaka',
+            delivery_zone='INSIDE_DHAKA',
+            payment_method='BKASH',
+            payment_status='PENDING_VERIFICATION',
+            subtotal=Decimal('450.00'),
+            delivery_fee=Decimal('80.00'),
+            total_amount=Decimal('530.00'),
+        )
+        sess = self.client.session
+        sess['last_placed_order_number'] = order.order_number
+        sess.save()
+        success_res = self.client.get(reverse('store:order_success', args=[order.order_number]))
+        self.assertContains(success_res, '01911223344')
+        self.assertContains(success_res, 'Merchant')
+
+
+
+
 
 
 

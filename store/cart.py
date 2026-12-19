@@ -114,6 +114,41 @@ class Cart:
     def __len__(self):
         return sum(int(item.get('quantity', 0)) for item in self.cart.values())
 
+    def get_product_quantity(self, product_id, exclude_key=None) -> int:
+        target_pid = str(product_id)
+        total_qty = 0
+        for k, v in self.cart.items():
+            if exclude_key and k == exclude_key:
+                continue
+            pid = str(v.get('product_id', k.split('_')[0]))
+            if pid == target_pid:
+                total_qty += max(0, int(v.get('quantity', 0)))
+        return total_qty
+
+    def clamp_product_quantity(self, product_id, max_qty: int):
+        target_pid = str(product_id)
+        remaining = max(0, int(max_qty))
+        changed = False
+        for k in list(self.cart.keys()):
+            v = self.cart[k]
+            pid = str(v.get('product_id', k.split('_')[0]))
+            if pid != target_pid:
+                continue
+            cur = max(0, int(v.get('quantity', 0)))
+            if remaining <= 0:
+                del self.cart[k]
+                changed = True
+            elif cur > remaining:
+                self.cart[k]['quantity'] = remaining
+                remaining = 0
+                changed = True
+            else:
+                remaining -= cur
+        if changed:
+            if not self.cart:
+                self.session.pop('coupon_code', None)
+            self.save()
+
     def get_subtotal(self):
         product_ids = list({str(item_data.get('product_id', k.split('_')[0])) for k, item_data in self.cart.items()})
         products = Product.objects.filter(id__in=product_ids)

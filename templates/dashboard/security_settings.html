@@ -26,6 +26,37 @@
     <form method="POST" class="space-y-6">
         {% csrf_token %}
 
+        <!-- 0. Payment Settings (bKash Number) -->
+        <div class="bg-white rounded-3xl border border-pink-200 shadow-xs p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-pink-100 pb-3">
+                <div>
+                    <h2 class="font-display font-black text-base text-gray-900 flex items-center gap-2">
+                        <i class="fa-solid fa-mobile-screen-button text-[#e2136e]"></i>
+                        <span>Payment Settings (bKash Number)</span>
+                    </h2>
+                    <p class="text-xs text-gray-500 mt-0.5">এখানে নম্বর পরিবর্তন করে সেভ করলেই Checkout এবং Order Confirmation পেজে সাথে সাথে নতুন নম্বর দেখাবে।</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div class="bg-pink-50/60 p-3.5 rounded-2xl border border-pink-200/80 space-y-1.5">
+                    <label class="block font-black text-pink-950" for="id_bkash_number">Official bKash Number</label>
+                    <input type="tel" id="id_bkash_number" name="bkash_number" value="{{ config.bkash_number|default:'01739804566' }}" maxlength="20" placeholder="01XXXXXXXXX" class="w-full bg-white border border-pink-300 rounded-xl px-3 py-2 font-mono font-black text-sm text-gray-900 focus:ring-2 focus:ring-pink-400">
+                    <p class="text-[11px] text-pink-900/80">Send Money / Payment এর জন্য কাস্টমার যে নম্বরে টাকা পাঠাবে।</p>
+                </div>
+
+                <div class="bg-pink-50/60 p-3.5 rounded-2xl border border-pink-200/80 space-y-1.5">
+                    <label class="block font-black text-pink-950" for="id_bkash_account_type">bKash Account Type</label>
+                    <select id="id_bkash_account_type" name="bkash_account_type" class="w-full bg-white border border-pink-300 rounded-xl px-3 py-2 font-black text-gray-900 focus:ring-2 focus:ring-pink-400">
+                        <option value="Personal" {% if config.bkash_account_type == 'Personal' or not config.bkash_account_type %}selected{% endif %}>Personal (Send Money)</option>
+                        <option value="Merchant" {% if config.bkash_account_type == 'Merchant' %}selected{% endif %}>Merchant (Payment)</option>
+                        <option value="Agent" {% if config.bkash_account_type == 'Agent' %}selected{% endif %}>Agent (Cash Out)</option>
+                    </select>
+                    <p class="text-[11px] text-pink-900/80">Checkout ও Order Success পেজে নম্বরের পাশে দেখাবে।</p>
+                </div>
+            </div>
+        </div>
+
         <!-- 1. Anti-Fraud & Order Rate-Limit Controls -->
         <div class="bg-white rounded-3xl border border-gray-200 shadow-xs p-5 sm:p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-gray-100 pb-3">

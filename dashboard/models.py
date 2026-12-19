@@ -367,6 +367,18 @@ class DashboardSecurityConfig(models.Model):
         default=3,
         help_text="Max public reviews allowed per IP address per hour (0 for unlimited)."
     )
+    bkash_number = models.CharField(
+        max_length=20,
+        default='01739804566',
+        blank=True,
+        help_text="Official bKash number displayed on checkout and order confirmation pages."
+    )
+    bkash_account_type = models.CharField(
+        max_length=20,
+        default='Personal',
+        choices=[('Personal', 'Personal'), ('Merchant', 'Merchant'), ('Agent', 'Agent')],
+        help_text="bKash account type shown next to the number (Personal / Merchant / Agent)."
+    )
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
 

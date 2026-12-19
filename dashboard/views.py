@@ -7899,6 +7899,11 @@ def offer_manager(request):
                 promo.inside_dhaka_extra_per_jar = Decimal('0.00')
                 promo.outside_dhaka_extra_per_jar = Decimal('0.00')
 
+            if 'inside_dhaka_delivery_days' in request.POST:
+                promo.inside_dhaka_delivery_days = (request.POST.get('inside_dhaka_delivery_days') or '').strip()[:60] or '2–3 Days'
+            if 'outside_dhaka_delivery_days' in request.POST:
+                promo.outside_dhaka_delivery_days = (request.POST.get('outside_dhaka_delivery_days') or '').strip()[:60] or '3–5 Days'
+
             promo.delivery_notice_text = request.POST.get('delivery_notice_text', '').strip()
 
             promo.save()
@@ -8319,6 +8324,14 @@ def security_settings_view(request):
         config.order_rate_limit_per_phone_hourly = _pos_int('order_rate_limit_per_phone_hourly', 3, 100)
         config.order_rate_limit_per_ip_hourly = _pos_int('order_rate_limit_per_ip_hourly', 5, 200)
         config.review_rate_limit_per_ip_hourly = _pos_int('review_rate_limit_per_ip_hourly', 3, 100)
+
+        if 'bkash_number' in request.POST:
+            raw_bkash = (request.POST.get('bkash_number') or '').strip()
+            cleaned_bkash = ''.join(ch for ch in raw_bkash if ch.isdigit())
+            config.bkash_number = cleaned_bkash[:20] if cleaned_bkash else '01739804566'
+        if 'bkash_account_type' in request.POST:
+            raw_type = (request.POST.get('bkash_account_type') or 'Personal').strip()
+            config.bkash_account_type = raw_type if raw_type in ('Personal', 'Merchant', 'Agent') else 'Personal'
 
         if request.user.is_superuser:
             config.strict_admin_only_delete = request.POST.get('strict_admin_only_delete') == 'on'

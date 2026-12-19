@@ -511,7 +511,7 @@
                         {% endif %}
                         <li class="flex items-center gap-2">
                             <i class="fa-solid fa-clock text-brand-accent"></i>
-                            <span>Delivery: Dhaka 5–7 Days • Outside 7–10 Days</span>
+                            <span>Delivery: Dhaka {{ promo_settings.dhaka_eta_display|default:"2–3 Days" }} • Outside {{ promo_settings.outside_eta_display|default:"3–5 Days" }}</span>
                         </li>
                         <li class="flex items-center gap-2">
                             <i class="fa-solid fa-snowflake text-brand-accent"></i>
@@ -690,6 +690,17 @@
             </div>
         </div>
 
+        <!-- Inline Stock Warning Inside Cart Drawer -->
+        <div id="drawerInlineStockNotice" class="hidden mx-3 sm:mx-4 mt-2.5 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs">
+            <div class="flex items-center gap-2 min-w-0">
+                <i class="fa-solid fa-circle-exclamation text-rose-600 shrink-0"></i>
+                <span class="pkp-inline-stock-text leading-snug"></span>
+            </div>
+            <button type="button" onclick="this.parentElement.classList.add('hidden')" aria-label="Dismiss" class="text-rose-400 hover:text-rose-700 p-0.5 shrink-0 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
         <!-- Drawer Items List -->
         <div id="cartDrawerItems" class="flex-1 min-h-0 overflow-y-auto cart-drawer-scroll p-3 sm:p-4 space-y-2.5">
             {% if cart|length > 0 %}
@@ -818,8 +829,10 @@
             "bundle_apply_mode": "{{ promo_settings.bundle_apply_mode|escapejs }}",
             "inside_dhaka_delivery_fee": {{ promo_settings.inside_dhaka_delivery_fee|default:80 }},
             "inside_dhaka_extra_per_jar": {{ promo_settings.inside_dhaka_extra_per_jar|default:0 }},
+            "inside_dhaka_delivery_days": "{{ promo_settings.dhaka_eta_display|default:'2–3 Days'|escapejs }}",
             "outside_dhaka_delivery_fee": {{ promo_settings.outside_dhaka_delivery_fee|default:130 }},
             "outside_dhaka_extra_per_jar": {{ promo_settings.outside_dhaka_extra_per_jar|default:0 }},
+            "outside_dhaka_delivery_days": "{{ promo_settings.outside_eta_display|default:'3–5 Days'|escapejs }}",
             "extra_jar_start_from": {{ promo_settings.extra_jar_start_from|default:5 }},
             "standard_delivery_fee": {{ promo_settings.standard_delivery_fee|default:130 }},
             "short_delivery_badge": "{{ promo_settings.short_delivery_badge|escapejs }}",
@@ -836,7 +849,7 @@
     </script>
 
     <!-- Main JavaScript with Auto Versioning (Cache Busting) -->
-    <script src="{% static 'js/main.js' %}?v=top_toast_20261201_{{ STATIC_VERSION }}" defer></script>
+    <script src="{% static 'js/main.js' %}?v=stock_ui_20261218_{{ STATIC_VERSION }}" defer></script>
     <script>
         // Ensure drawer footer with Proceed to Checkout is visible when cart has items
         document.addEventListener('DOMContentLoaded', function() {
